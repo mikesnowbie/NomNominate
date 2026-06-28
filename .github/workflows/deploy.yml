@@ -41,5 +41,6 @@ jobs:
             npx firebase-tools deploy \
               --only hosting,functions,firestore:rules,firestore:indexes \
               --project nomnominate-prod \
-              --non-interactive
+              --non-interactive \
+              --force
           rm /tmp/sa.json
