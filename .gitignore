@@ -1,0 +1,42 @@
+# --- Design docs (kept local, per project decision) ---
+design/
+
+# --- Firebase / secrets ---
+.firebase/
+# NOTE: .firebaserc is intentionally committed — project IDs are not secrets
+# and CI/CD needs them. See 01-architecture.md §Environments.
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+serviceAccount*.json
+*-service-account*.json
+.runtimeconfig.json
+
+# --- Environment / secrets ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- Node / Next.js ---
+node_modules/
+.next/
+out/
+build/
+dist/
+coverage/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# --- Firebase Functions build output ---
+functions/lib/
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

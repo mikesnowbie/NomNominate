@@ -1,0 +1,12 @@
+{
+  "projects": {
+    "prod": "nomnominate-prod"
+  },
+  "targets": {
+    "nomnominate-prod": {
+      "hosting": {
+        "web": ["nomnominate-prod"]
+      }
+    }
+  }
+}

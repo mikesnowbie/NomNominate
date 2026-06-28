@@ -1,0 +1,23 @@
+{
+  "name": "nomnominate",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "web",
+    "functions"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w web",
+    "build": "npm run build -w packages/ahp && npm run build -w web",
+    "test": "npm run test -w packages/ahp",
+    "lint": "npm run lint -w web",
+    "typecheck": "npm run typecheck -w packages/ahp && npm run typecheck -w web && npm run typecheck -w functions",
+    "emulators": "npx firebase-tools emulators:start"
+  },
+  "devDependencies": {
+    "firebase-tools": "^15.22.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
