@@ -4,7 +4,8 @@
   "workspaces": [
     "packages/*",
     "web",
-    "functions"
+    "functions",
+    "e2e"
   ],
   "scripts": {
     "dev": "npm run dev -w web",
