@@ -43,10 +43,14 @@ jobs:
           projectId: nomnominate-prod
           target: web
           channelId: live
+        env:
+          FIREBASE_CLI_EXPERIMENTS: webframeworks
 
       # Deploy Cloud Functions and Firestore rules using the Firebase CLI.
       # The service account JSON is written to a temp file for GOOGLE_APPLICATION_CREDENTIALS.
       - name: Deploy Functions & Firestore rules
+        env:
+          FIREBASE_CLI_EXPERIMENTS: webframeworks
         run: |
           echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT_PROD }}' > /tmp/sa.json
           GOOGLE_APPLICATION_CREDENTIALS=/tmp/sa.json \
