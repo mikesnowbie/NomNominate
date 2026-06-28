@@ -8,13 +8,6 @@
         { "fieldPath": "createdAt", "order": "ASCENDING" }
       ]
     },
-    {
-      "collectionGroup": "participants",
-      "queryScope": "COLLECTION",
-      "fields": [
-        { "fieldPath": "joinedAt", "order": "ASCENDING" }
-      ]
-    }
   ],
   "fieldOverrides": []
 }
