@@ -1,15 +1,7 @@
 {
   "hosting": {
     "target": "web",
-    "public": "web/out",
-    "ignore": [
-      "firebase.json",
-      "**/.*",
-      "**/node_modules/**"
-    ],
-    "rewrites": [
-      { "source": "**", "destination": "/index.html" }
-    ]
+    "source": "web"
   },
   "functions": [
     {
