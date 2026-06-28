@@ -34,28 +34,12 @@ jobs:
           NEXT_PUBLIC_FIREBASE_APP_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_APP_ID }}
           NEXT_PUBLIC_USE_EMULATORS: 'false'
 
-      # Deploy Hosting (Next.js, web frameworks mode) to the live channel.
-      - name: Deploy Hosting
-        uses: FirebaseExtended/action-hosting-deploy@v0
-        with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PROD }}
-          projectId: nomnominate-prod
-          target: web
-          channelId: live
-        env:
-          FIREBASE_CLI_EXPERIMENTS: webframeworks
-
-      # Deploy Cloud Functions and Firestore rules using the Firebase CLI.
-      # The service account JSON is written to a temp file for GOOGLE_APPLICATION_CREDENTIALS.
-      - name: Deploy Functions & Firestore rules
-        env:
-          FIREBASE_CLI_EXPERIMENTS: webframeworks
+      - name: Deploy to Firebase
         run: |
           echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT_PROD }}' > /tmp/sa.json
           GOOGLE_APPLICATION_CREDENTIALS=/tmp/sa.json \
             npx firebase-tools deploy \
-              --only functions,firestore:rules,firestore:indexes \
+              --only hosting,functions,firestore:rules,firestore:indexes \
               --project nomnominate-prod \
               --non-interactive
           rm /tmp/sa.json
