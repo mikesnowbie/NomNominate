@@ -7,7 +7,7 @@ import { httpsCallable } from 'firebase/functions';
 import { getClientDb, getClientFunctions } from '@/lib/firebase';
 import { submitBallot } from '@/lib/ballots';
 import type { BallotOption } from '@/lib/types';
-import { processVoterBallot } from '@nomnominate/ahp';
+import { processVoterBallot } from '@/lib/ahp';
 import HostBar from '@/components/HostBar';
 
 // ---------------------------------------------------------------------------
