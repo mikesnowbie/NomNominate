@@ -8,11 +8,6 @@
       "**/node_modules/**"
     ],
     "rewrites": [
-      { "source": "/app/session/**", "destination": "/app/session/_/index.html" },
-      { "source": "/s/**/nominate", "destination": "/s/_/nominate/index.html" },
-      { "source": "/s/**/vote", "destination": "/s/_/vote/index.html" },
-      { "source": "/s/**/result", "destination": "/s/_/result/index.html" },
-      { "source": "/s/**", "destination": "/s/_/index.html" },
       { "source": "**", "destination": "/index.html" }
     ]
   },
