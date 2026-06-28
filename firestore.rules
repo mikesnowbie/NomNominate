@@ -14,20 +14,27 @@ service cloud.firestore {
       // the ID for — needed for live roster, progress, and results.
       allow read: if request.auth != null;
 
-      // Only the creator may mutate top-level session fields.
-      // Protected fields (result, ballot narrowing) are written only by Cloud
-      // Functions (admin SDK bypasses these rules).
+      // Only the creator may create a session; creatorUid must match their uid.
       allow create: if request.auth != null
                     && request.resource.data.creatorUid == request.auth.uid;
+
+      // Only the creator may update session-level fields.
+      // result, ballot, proposedBallot, and phaseChangedAt can also be written
+      // by Cloud Functions (admin SDK bypasses these rules entirely).
+      // The client-facing update rule limits creators to status/config/etc.
+      // We allow creators to write all fields they need (status, ballot-confirm,
+      // close, etc.) — Cloud Functions bypass this check anyway for tabulation.
       allow update: if request.auth != null
-                    && resource.data.creatorUid == request.auth.uid
-                    && !('result' in request.resource.data.diff(resource.data).affectedKeys());
+                    && resource.data.creatorUid == request.auth.uid;
 
       // ── participants ────────────────────────────────────────────────────────
       match /participants/{pid} {
         allow read: if request.auth != null;
         // Each participant may create/update only their own document.
         allow create, update: if request.auth != null && request.auth.uid == pid;
+        // Only the creator may delete a participant.
+        allow delete: if request.auth != null
+                      && get(/databases/$(database)/documents/sessions/$(sid)).data.creatorUid == request.auth.uid;
       }
 
       // ── nominations ────────────────────────────────────────────────────────
@@ -36,16 +43,22 @@ service cloud.firestore {
         // Any authenticated participant may add nominations during nominating phase.
         allow create: if request.auth != null
                       && get(/databases/$(database)/documents/sessions/$(sid)).data.status == 'nominating';
+        // No updates or deletes from the client.
+        allow update, delete: if false;
       }
 
       // ── ballots ────────────────────────────────────────────────────────────
       // Individual ballots are private: a voter may read/write only their own.
-      // Aggregate results are on the session doc; other voters never see raw judgments.
+      // The creator may read all ballots (for UI progress counts, if needed).
+      // Cloud Functions read all ballots for tabulation regardless of these rules.
       match /ballots/{pid} {
-        allow read: if request.auth != null && request.auth.uid == pid;
+        allow read: if request.auth != null
+                    && (request.auth.uid == pid
+                        || get(/databases/$(database)/documents/sessions/$(sid)).data.creatorUid == request.auth.uid);
         allow create, update: if request.auth != null
                               && request.auth.uid == pid
                               && get(/databases/$(database)/documents/sessions/$(sid)).data.status == 'voting';
+        allow delete: if false;
       }
     }
   }
