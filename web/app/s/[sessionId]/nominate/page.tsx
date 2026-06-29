@@ -334,7 +334,7 @@ export default function NominatePage() {
               </div>
               <div className="h-2.5 bg-brand-border rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-brand-orange rounded-full transition-[width] duration-400"
+                  className="h-full bg-brand-orange rounded-full transition-[width] duration-[400ms]"
                   style={{ width: `${progressPct}%` }}
                 />
               </div>

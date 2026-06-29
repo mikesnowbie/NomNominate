@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { doc, onSnapshot, updateDoc, getDoc, arrayUnion, Timestamp } from 'firebase/firestore';
-import { getClientDb, getClientAuth } from '@/lib/firebase';
+import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
+import { getClientDb } from '@/lib/firebase';
 import HostBar from '@/components/HostBar';
 import RestaurantLogo from '@/components/RestaurantLogo';
 
@@ -107,9 +107,6 @@ export default function ResultPage() {
   const [session, setSession] = useState<SessionData | null>(null);
   const [storedSession, setStoredSession] = useState<StoredSession | null>(null);
   const [closing, setClosing] = useState(false);
-  const [winnerSaved, setWinnerSaved] = useState(false);
-  const [winnerDismissed, setWinnerDismissed] = useState(false);
-  const [winnerAlreadyExists, setWinnerAlreadyExists] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const confettiFiredRef = useRef(false);
@@ -164,49 +161,6 @@ export default function ResultPage() {
   }
 
   const isCreator = storedSession?.participantId === session?.creatorUid;
-  const winnerId = session?.result?.[0]?.id;
-  const winnerName = session?.result?.[0]?.name;
-
-  // Check whether the winner is already in the creator's standard options.
-  useEffect(() => {
-    if (!isCreator || session?.status !== 'results' || !winnerId) return;
-    const authUser = getClientAuth().currentUser;
-    if (!authUser || authUser.isAnonymous) return;
-    const db = getClientDb();
-    getDoc(doc(db, 'users', authUser.uid))
-      .then((snap) => {
-        const opts: { name: string }[] = snap.data()?.standardOptions ?? [];
-        const exists = opts.some(
-          (o) => o.name.toLowerCase() === (winnerName ?? '').toLowerCase(),
-        );
-        setWinnerAlreadyExists(exists);
-      })
-      .catch(() => {});
-  }, [isCreator, session?.status, winnerId, winnerName]);
-
-  async function handleSaveWinner() {
-    if (!session?.result?.[0]) return;
-    const winner = session.result[0];
-    const authUser = getClientAuth().currentUser;
-    if (!authUser || authUser.isAnonymous) {
-      setWinnerDismissed(true);
-      return;
-    }
-    const db = getClientDb();
-    try {
-      await updateDoc(doc(db, 'users', authUser.uid), {
-        standardOptions: arrayUnion({
-          id: crypto.randomUUID(),
-          name: winner.name,
-          ...(winner.emoji ? { emoji: winner.emoji } : {}),
-          addedAt: Timestamp.now(),
-        }),
-      });
-      setWinnerSaved(true);
-    } catch (err) {
-      console.error('Failed to save winner', err);
-    }
-  }
 
   // ---------------------------------------------------------------------------
   // Counting / loading
@@ -268,35 +222,6 @@ export default function ResultPage() {
                 {(winner.score * 100).toFixed(1)}% AHP score
               </p>
             </div>
-          )}
-
-          {/* Save winner prompt — only for creator signed in with Google */}
-          {isCreator && winner && !winnerDismissed && !winnerSaved && !winnerAlreadyExists && (
-            <div className="bg-white border border-brand-border rounded-xl px-4 py-3 mb-8 flex items-center justify-between gap-3">
-              <p className="text-sm text-gray-700">
-                Add <span className="font-semibold">{winner.name}</span> to your restaurant list?
-              </p>
-              <div className="flex gap-2 flex-shrink-0">
-                <button
-                  onClick={() => setWinnerDismissed(true)}
-                  className="text-xs px-3 py-1.5 rounded-lg border border-brand-border text-brand-muted cursor-pointer hover:bg-gray-50"
-                >
-                  Skip
-                </button>
-                <button
-                  onClick={handleSaveWinner}
-                  className="text-xs px-3 py-1.5 rounded-lg bg-brand-orange text-white font-semibold cursor-pointer hover:bg-orange-600"
-                >
-                  Save ✓
-                </button>
-              </div>
-            </div>
-          )}
-          {isCreator && winner && winnerSaved && (
-            <p className="text-sm text-green-600 text-center mb-8">✓ Saved to your restaurant list!</p>
-          )}
-          {isCreator && winner && winnerAlreadyExists && (
-            <p className="text-sm text-brand-muted text-center mb-8">Already in your restaurant list.</p>
           )}
 
           {/* Ranked list */}

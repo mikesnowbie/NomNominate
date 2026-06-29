@@ -61,6 +61,16 @@ export const tabulateResults = onCall({ region: 'us-east1' }, async (request) =>
   const ballot = session.ballot ?? [];
   const optionIds = ballot.map((o) => o.id);
 
+  // Empty-ballot guard — nothing to rank, close the session without a result
+  if (ballot.length === 0) {
+    await sessionRef.update({
+      status: 'closed' as const,
+      result: [],
+      phaseChangedAt: FieldValue.serverTimestamp(),
+    });
+    return { success: false, winner: '' };
+  }
+
   // Single-option short-circuit — no AHP needed
   if (ballot.length === 1) {
     const result: ResultOption[] = [{ ...ballot[0], score: 1.0 }];

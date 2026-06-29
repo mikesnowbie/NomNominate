@@ -82,6 +82,7 @@ export default function LobbyPage() {
   const [winnerDismissed, setWinnerDismissed] = useState(false);
   const [winnerSaved, setWinnerSaved] = useState(false);
   const [winnerAlreadyExists, setWinnerAlreadyExists] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   const shareUrl =
     typeof window !== 'undefined'
@@ -206,7 +207,8 @@ export default function LobbyPage() {
   }
 
   async function handleSaveWinner() {
-    if (!user || !session?.result?.[0]) return;
+    if (!user || !session?.result?.[0] || isSaving) return;
+    setIsSaving(true);
     const winner = session.result[0];
     const db = getClientDb();
     const newOption = {
@@ -277,7 +279,8 @@ export default function LobbyPage() {
             <div className="flex gap-3">
               <button
                 onClick={handleSaveWinner}
-                className="px-4 py-2 rounded-lg bg-brand-orange text-white font-semibold text-sm cursor-pointer hover:bg-orange-600"
+                disabled={isSaving}
+                className="px-4 py-2 rounded-lg bg-brand-orange text-white font-semibold text-sm cursor-pointer hover:bg-orange-600 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Yes, save it
               </button>
@@ -318,7 +321,7 @@ export default function LobbyPage() {
         <p className="text-brand-muted mb-4">{votedCount} of {totalCount} voted</p>
         <div className="h-2.5 bg-brand-border rounded-full overflow-hidden mb-6">
           <div
-            className="h-full bg-blue-500 rounded-full transition-[width] duration-400"
+            className="h-full bg-blue-500 rounded-full transition-[width] duration-[400ms]"
             style={{ width: `${progressPct}%` }}
           />
         </div>
