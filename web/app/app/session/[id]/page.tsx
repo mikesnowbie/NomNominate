@@ -140,21 +140,23 @@ export default function LobbyPage() {
     return unsub;
   }, [sessionId]);
 
+  const lobbyWinnerId = session?.result?.[0]?.id;
+  const lobbyWinnerName = session?.result?.[0]?.name;
+
   // Check if winner is already in standardOptions when results arrive
   useEffect(() => {
-    if (session?.status !== 'results' || !user || !session.result?.[0]) return;
-    const winner = session.result[0];
+    if (session?.status !== 'results' || !user || !lobbyWinnerId) return;
     const db = getClientDb();
     getDoc(doc(db, 'users', user.uid))
       .then((snap) => {
         const opts: { name: string }[] = snap.data()?.standardOptions ?? [];
         const exists = opts.some(
-          (o) => o.name.toLowerCase() === winner.name.toLowerCase()
+          (o) => o.name.toLowerCase() === (lobbyWinnerName ?? '').toLowerCase(),
         );
         setWinnerAlreadyExists(exists);
       })
       .catch(() => {});
-  }, [session?.status, session?.result, user]);
+  }, [session?.status, lobbyWinnerId, lobbyWinnerName, user]);
 
   // ---------------------------------------------------------------------------
   // Handlers
@@ -213,10 +215,14 @@ export default function LobbyPage() {
       ...(winner.emoji ? { emoji: winner.emoji } : {}),
       addedAt: Timestamp.now(),
     };
-    await updateDoc(doc(db, 'users', user.uid), {
-      standardOptions: arrayUnion(newOption),
-    });
-    setWinnerSaved(true);
+    try {
+      await updateDoc(doc(db, 'users', user.uid), {
+        standardOptions: arrayUnion(newOption),
+      });
+      setWinnerSaved(true);
+    } catch (err) {
+      console.error('Failed to save winner', err);
+    }
   }
 
   // ---------------------------------------------------------------------------

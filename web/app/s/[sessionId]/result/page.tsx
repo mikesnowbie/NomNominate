@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { doc, onSnapshot, updateDoc, getDoc, arrayUnion } from 'firebase/firestore';
+import { doc, onSnapshot, updateDoc, getDoc, arrayUnion, Timestamp } from 'firebase/firestore';
 import { getClientDb, getClientAuth } from '@/lib/firebase';
 import HostBar from '@/components/HostBar';
 import RestaurantLogo from '@/components/RestaurantLogo';
@@ -164,10 +164,12 @@ export default function ResultPage() {
   }
 
   const isCreator = storedSession?.participantId === session?.creatorUid;
+  const winnerId = session?.result?.[0]?.id;
+  const winnerName = session?.result?.[0]?.name;
 
   // Check whether the winner is already in the creator's standard options.
   useEffect(() => {
-    if (!isCreator || session?.status !== 'results' || !session?.result?.[0]) return;
+    if (!isCreator || session?.status !== 'results' || !winnerId) return;
     const authUser = getClientAuth().currentUser;
     if (!authUser || authUser.isAnonymous) return;
     const db = getClientDb();
@@ -175,25 +177,29 @@ export default function ResultPage() {
       .then((snap) => {
         const opts: { name: string }[] = snap.data()?.standardOptions ?? [];
         const exists = opts.some(
-          (o) => o.name.toLowerCase() === session.result![0].name.toLowerCase(),
+          (o) => o.name.toLowerCase() === (winnerName ?? '').toLowerCase(),
         );
         setWinnerAlreadyExists(exists);
       })
       .catch(() => {});
-  }, [isCreator, session?.status, session?.result]);
+  }, [isCreator, session?.status, winnerId, winnerName]);
 
   async function handleSaveWinner() {
     if (!session?.result?.[0]) return;
     const winner = session.result[0];
     const authUser = getClientAuth().currentUser;
-    if (!authUser) return;
+    if (!authUser || authUser.isAnonymous) {
+      setWinnerDismissed(true);
+      return;
+    }
     const db = getClientDb();
     try {
       await updateDoc(doc(db, 'users', authUser.uid), {
         standardOptions: arrayUnion({
-          id: `saved_${Date.now()}`,
+          id: crypto.randomUUID(),
           name: winner.name,
           ...(winner.emoji ? { emoji: winner.emoji } : {}),
+          addedAt: Timestamp.now(),
         }),
       });
       setWinnerSaved(true);

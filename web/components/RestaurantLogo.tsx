@@ -16,10 +16,11 @@ export default function RestaurantLogo({ name, emoji, size = 'sm' }: RestaurantL
   const [failed, setFailed] = useState(false);
   const domain = nameToGuessedDomain(name);
   const sizeClass = size === 'lg' ? 'w-12 h-12' : 'w-8 h-8';
+  const textClass = size === 'lg' ? 'text-4xl' : 'text-2xl';
   const fallback = emoji ?? '🍽️';
 
   if (failed) {
-    return <span className={`${sizeClass} flex items-center justify-center text-2xl`}>{fallback}</span>;
+    return <span className={`${sizeClass} flex items-center justify-center ${textClass}`}>{fallback}</span>;
   }
 
   return (
