@@ -7,12 +7,11 @@ import {
   collection,
   onSnapshot,
   getDoc,
-  updateDoc,
-  serverTimestamp,
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { getClientDb, getClientFunctions } from '@/lib/firebase';
 import { submitNominations, type NominationInput } from '@/lib/nominations';
+import { useHeartbeat } from '@/lib/hooks/useHeartbeat';
 import HostBar from '@/components/HostBar';
 
 // ---------------------------------------------------------------------------
@@ -125,20 +124,7 @@ export default function NominatePage() {
       .catch(() => {});
   }, [initDone, storedSession, sessionId, router]);
 
-  // ---------------------------------------------------------------------------
-  // Heartbeat: keep lastSeen fresh every 60 seconds
-  // ---------------------------------------------------------------------------
-  useEffect(() => {
-    if (!initDone || !storedSession) return;
-    const db = getClientDb();
-    const pid = storedSession.participantId;
-    const interval = setInterval(() => {
-      updateDoc(doc(db, 'sessions', sessionId, 'participants', pid), {
-        lastSeen: serverTimestamp(),
-      }).catch(() => {});
-    }, 60_000);
-    return () => clearInterval(interval);
-  }, [initDone, storedSession, sessionId]);
+  useHeartbeat(sessionId, storedSession?.participantId, initDone && !!storedSession);
 
   // ---------------------------------------------------------------------------
   // 3. Subscribe to session + participants

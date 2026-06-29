@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { doc, collection, onSnapshot, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, collection, onSnapshot, getDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { getClientDb, getClientFunctions } from '@/lib/firebase';
 import { submitBallot } from '@/lib/ballots';
 import type { BallotOption } from '@/lib/types';
 import { processVoterBallot } from '@/lib/ahp';
+import { useHeartbeat } from '@/lib/hooks/useHeartbeat';
 import HostBar from '@/components/HostBar';
 import RestaurantLogo from '@/components/RestaurantLogo';
 
@@ -120,6 +121,7 @@ export default function VotePage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const [tabulating, setTabulating] = useState(false);
+  const [tabulateError, setTabulateError] = useState<string | null>(null);
 
   const redirectedRef = useRef(false);
 
@@ -162,20 +164,7 @@ export default function VotePage() {
       .catch(() => {});
   }, [initDone, storedSession, sessionId, router]);
 
-  // ---------------------------------------------------------------------------
-  // Heartbeat: keep lastSeen fresh every 60 seconds
-  // ---------------------------------------------------------------------------
-  useEffect(() => {
-    if (!initDone || !storedSession) return;
-    const db = getClientDb();
-    const pid = storedSession.participantId;
-    const interval = setInterval(() => {
-      updateDoc(doc(db, 'sessions', sessionId, 'participants', pid), {
-        lastSeen: serverTimestamp(),
-      }).catch(() => {});
-    }, 60_000);
-    return () => clearInterval(interval);
-  }, [initDone, storedSession, sessionId]);
+  useHeartbeat(sessionId, storedSession?.participantId, initDone && !!storedSession);
 
   // ---------------------------------------------------------------------------
   // 3. Subscribe to session + participants
@@ -277,11 +266,13 @@ export default function VotePage() {
   async function handleTabulateResults() {
     if (tabulating) return;
     setTabulating(true);
+    setTabulateError(null);
     try {
       const fn = httpsCallable(getClientFunctions(), 'tabulateResults');
       await fn({ sessionId });
     } catch (err) {
       console.error('Failed to tabulate results', err);
+      setTabulateError('Tabulation failed. Please try again.');
     } finally {
       setTabulating(false);
     }
@@ -332,6 +323,9 @@ export default function VotePage() {
             onTabulate={handleTabulateResults}
             tabulating={tabulating}
           />
+        )}
+        {tabulateError && (
+          <p className="text-center text-sm text-red-600 py-2">{tabulateError}</p>
         )}
         <main className="max-w-lg mx-auto px-6 py-8">
           <h1 className="text-2xl font-bold mb-2">Your vote is in! 🗳️</h1>
@@ -393,6 +387,9 @@ export default function VotePage() {
           onTabulate={handleTabulateResults}
           tabulating={tabulating}
         />
+      )}
+      {tabulateError && (
+        <p className="text-center text-sm text-red-600 py-2">{tabulateError}</p>
       )}
       <main className="max-w-xl mx-auto px-6 py-8">
         <h1 className="text-2xl font-bold mb-1">Cast your vote</h1>

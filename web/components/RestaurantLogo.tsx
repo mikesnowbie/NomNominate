@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 function nameToGuessedDomain(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, '') + '.com';
@@ -19,6 +19,15 @@ export default function RestaurantLogo({ name, emoji, size = 'sm' }: RestaurantL
   const textClass = size === 'lg' ? 'text-4xl' : 'text-2xl';
   const fallback = emoji ?? '🍽️';
 
+  const loadedRef = useRef(false);
+  useEffect(() => {
+    if (failed) return;
+    const timer = setTimeout(() => {
+      if (!loadedRef.current) setFailed(true);
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [failed]);
+
   if (failed) {
     return <span className={`${sizeClass} flex items-center justify-center ${textClass}`}>{fallback}</span>;
   }
@@ -28,6 +37,7 @@ export default function RestaurantLogo({ name, emoji, size = 'sm' }: RestaurantL
     <img
       src={`https://logo.clearbit.com/${domain}`}
       alt={name}
+      onLoad={() => { loadedRef.current = true; }}
       onError={() => setFailed(true)}
       className={`${sizeClass} rounded object-contain`}
     />

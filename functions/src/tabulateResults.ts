@@ -1,21 +1,7 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { processVoterBallot, aggregateGroup } from './ahp';
-
-interface BallotOption {
-  id: string;
-  name: string;
-  emoji?: string;
-  nominationCount: number;
-}
-
-interface ResultOption {
-  id: string;
-  name: string;
-  emoji?: string;
-  nominationCount: number;
-  score: number;
-}
+import { tabulateCore, type BallotOption, type ResultOption } from './tabulateCore';
 
 interface SessionDoc {
   creatorUid: string;
@@ -95,37 +81,24 @@ export const tabulateResults = onCall({ region: 'us-east1' }, async (request) =>
   // Aggregate with AHP weighted geometric mean
   const priorityScores = aggregateGroup(optionIds, voterResults);
 
-  // Build result array aligned with ballot order; sort by score desc, then nominationCount desc
-  const result: ResultOption[] = ballot
-    .map((option, i) => ({
-      ...option,
-      score: priorityScores[i] ?? 0,
-    }))
-    .sort((a, b) => {
-      if (Math.abs(b.score - a.score) > 1e-6) return b.score - a.score;
-      return b.nominationCount - a.nominationCount;
-    });
+  const { result, tieBreakMethod } = tabulateCore(ballot, priorityScores);
 
-  // Detect tie at the top and apply three-step tiebreak
-  let tieBreakMethod: string | undefined;
-  if (result.length >= 2 && Math.abs(result[0].score - result[1].score) < 1e-6) {
-    if (result[0].nominationCount !== result[1].nominationCount) {
-      tieBreakMethod = 'nominationCount';
-    } else {
-      // Coin flip — swap winner randomly
-      if (Math.random() < 0.5) {
-        [result[0], result[1]] = [result[1], result[0]];
-      }
-      tieBreakMethod = 'coinFlip';
+  await db.runTransaction(async (transaction) => {
+    const currentSnap = await transaction.get(sessionRef);
+    const currentStatus = (currentSnap.data() as SessionDoc).status;
+    if (currentStatus !== 'voting') {
+      throw new HttpsError(
+        'failed-precondition',
+        `Session status changed during tabulation (now: ${currentStatus}).`
+      );
     }
-  }
-
-  await sessionRef.update({
-    status: 'results',
-    result,
-    voterCount: voterResults.length,
-    ...(tieBreakMethod ? { tieBreakMethod } : {}),
-    phaseChangedAt: FieldValue.serverTimestamp(),
+    transaction.update(sessionRef, {
+      status: 'results',
+      result,
+      voterCount: voterResults.length,
+      ...(tieBreakMethod ? { tieBreakMethod } : {}),
+      phaseChangedAt: FieldValue.serverTimestamp(),
+    });
   });
 
   return { success: true, winner: result[0]?.name ?? '' };

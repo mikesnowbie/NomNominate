@@ -9,8 +9,7 @@ import {
   collection,
   query,
   orderBy,
-  updateDoc,
-  arrayUnion,
+  runTransaction,
   Timestamp,
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
@@ -211,19 +210,30 @@ export default function LobbyPage() {
     setIsSaving(true);
     const winner = session.result[0];
     const db = getClientDb();
-    const newOption = {
-      id: crypto.randomUUID(),
-      name: winner.name,
-      ...(winner.emoji ? { emoji: winner.emoji } : {}),
-      addedAt: Timestamp.now(),
-    };
+    const userRef = doc(db, 'users', user.uid);
     try {
-      await updateDoc(doc(db, 'users', user.uid), {
-        standardOptions: arrayUnion(newOption),
+      await runTransaction(db, async (transaction) => {
+        const userSnap = await transaction.get(userRef);
+        const existing: { name: string }[] = userSnap.data()?.standardOptions ?? [];
+        const alreadySaved = existing.some(
+          (o) => o.name.toLowerCase() === winner.name.toLowerCase()
+        );
+        if (alreadySaved) return;
+        const newOption = {
+          id: crypto.randomUUID(),
+          name: winner.name,
+          ...(winner.emoji ? { emoji: winner.emoji } : {}),
+          addedAt: Timestamp.now(),
+        };
+        transaction.update(userRef, {
+          standardOptions: [...existing, newOption],
+        });
       });
       setWinnerSaved(true);
     } catch (err) {
       console.error('Failed to save winner', err);
+    } finally {
+      setIsSaving(false);
     }
   }
 
