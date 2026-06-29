@@ -256,7 +256,7 @@ export default function VotePage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!storedSession || !allAnswered) return;
+    if (!storedSession) return;
     setSubmitting(true);
     setSubmitError(null);
     try {
