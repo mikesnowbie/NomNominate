@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { doc, collection, onSnapshot, getDoc } from 'firebase/firestore';
+import { doc, collection, onSnapshot, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { getClientDb, getClientFunctions } from '@/lib/firebase';
 import { submitBallot } from '@/lib/ballots';
 import type { BallotOption } from '@/lib/types';
 import { processVoterBallot } from '@/lib/ahp';
 import HostBar from '@/components/HostBar';
+import RestaurantLogo from '@/components/RestaurantLogo';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -23,6 +24,7 @@ interface SessionData {
 interface ParticipantData {
   nickname: string;
   votesSubmitted: boolean;
+  lastSeen?: { toMillis: () => number };
 }
 
 interface StoredSession {
@@ -65,25 +67,12 @@ function buildPairs(ballot: BallotOption[]): Pair[] {
   return pairs;
 }
 
-/**
- * Convert a slider value for pair (left, right) to a signed Saaty judgment
- * keyed by pairKey convention (smaller id first → positive means smaller id preferred).
- *
- * Slider v > 0  → left preferred at intensity v+1
- * Slider v < 0  → right preferred at intensity |v|+1
- * Slider v = 0  → equal → judgment 1
- *
- * If left is the smaller id: left preferred = positive judgment.
- * If left is the larger id:  left preferred = negative judgment (larger-id preferred).
- */
 function sliderToJudgment(v: number, leftIsSmaller: boolean): number {
   if (v === 0) return 1;
   const intensity = Math.abs(v) + 1;
   if (v > 0) {
-    // left preferred
     return leftIsSmaller ? intensity : -intensity;
   } else {
-    // right preferred
     return leftIsSmaller ? -intensity : intensity;
   }
 }
@@ -99,15 +88,15 @@ function preferenceLabel(v: number, left: BallotOption, right: BallotOption): st
   return `Extremely prefer ${preferred}`;
 }
 
-function crLabel(cr: number, pairCount: number): { text: string; color: string } {
+function crLabel(cr: number, pairCount: number): { text: string; className: string } {
   if (pairCount <= 1) {
-    return { text: '✓ Easy — only one comparison!', color: '#16a34a' };
+    return { text: '✓ Easy — only one comparison!', className: 'text-green-600' };
   }
-  if (cr < 0.1) return { text: '✓ Your preferences are consistent', color: '#16a34a' };
-  if (cr <= 0.2) return { text: "⚠️ Slightly inconsistent — that's OK", color: '#d97706' };
+  if (cr < 0.1) return { text: '✓ Your preferences are consistent', className: 'text-green-600' };
+  if (cr <= 0.2) return { text: "⚠️ Slightly inconsistent — that's OK", className: 'text-amber-600' };
   return {
     text: '🌀 Your taste is chaotic — consider reviewing your comparisons',
-    color: '#dc2626',
+    className: 'text-red-600',
   };
 }
 
@@ -126,7 +115,6 @@ export default function VotePage() {
   const [session, setSession] = useState<SessionData | null>(null);
   const [participants, setParticipants] = useState<Map<string, ParticipantData>>(new Map());
 
-  // sliders: pairKey → slider value (-8..+8)
   const [sliders, setSliders] = useState<Record<string, number>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -171,10 +159,23 @@ export default function VotePage() {
           router.replace(`/s/${sessionId}`);
         }
       })
-      .catch(() => {
-        // Network error — leave user on page
-      });
+      .catch(() => {});
   }, [initDone, storedSession, sessionId, router]);
+
+  // ---------------------------------------------------------------------------
+  // Heartbeat: keep lastSeen fresh every 60 seconds
+  // ---------------------------------------------------------------------------
+  useEffect(() => {
+    if (!initDone || !storedSession) return;
+    const db = getClientDb();
+    const pid = storedSession.participantId;
+    const interval = setInterval(() => {
+      updateDoc(doc(db, 'sessions', sessionId, 'participants', pid), {
+        lastSeen: serverTimestamp(),
+      }).catch(() => {});
+    }, 60_000);
+    return () => clearInterval(interval);
+  }, [initDone, storedSession, sessionId]);
 
   // ---------------------------------------------------------------------------
   // 3. Subscribe to session + participants
@@ -192,9 +193,7 @@ export default function VotePage() {
       collection(db, 'sessions', sessionId, 'participants'),
       (snap) => {
         const map = new Map<string, ParticipantData>();
-        snap.docs.forEach((d) => {
-          map.set(d.id, d.data() as ParticipantData);
-        });
+        snap.docs.forEach((d) => map.set(d.id, d.data() as ParticipantData));
         setParticipants(map);
       },
     );
@@ -224,17 +223,13 @@ export default function VotePage() {
   // ---------------------------------------------------------------------------
   const myParticipant = storedSession ? participants.get(storedSession.participantId) : undefined;
   const hasSubmitted = myParticipant?.votesSubmitted === true;
-
   const totalParticipants = participants.size;
   const votedCount = Array.from(participants.values()).filter((p) => p.votesSubmitted).length;
-
   const ballot = session?.ballot ?? [];
   const pairs = buildPairs(ballot);
   const optionIds = ballot.map((o) => o.id);
-
   const isCreator = storedSession?.participantId === session?.creatorUid;
 
-  // Build judgments map from slider state — stable reference via useCallback
   const buildJudgments = useCallback((): Record<string, number> => {
     const j: Record<string, number> = {};
     for (const pair of pairs) {
@@ -245,13 +240,12 @@ export default function VotePage() {
   }, [pairs, sliders]);
 
   const judgments = buildJudgments();
-
-  // Live CR (only meaningful when ≥2 options)
   const crResult = optionIds.length >= 2 ? processVoterBallot(optionIds, judgments) : null;
   const cr = crResult?.consistencyRatio ?? 0;
   const crInfo = crLabel(cr, pairs.length);
-
-  const allAnswered = pairs.length > 0 && pairs.every((p) => (sliders[p.key] ?? 0) !== 0);
+  // Center (0) = equal preference = judgment of 1, which is valid AHP input.
+  // Only gate on pairs existing, not on all sliders being non-zero.
+  const allAnswered = pairs.length > 0;
 
   // ---------------------------------------------------------------------------
   // Handlers
@@ -263,10 +257,8 @@ export default function VotePage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!storedSession || !allAnswered) return;
-
     setSubmitting(true);
     setSubmitError(null);
-
     try {
       const finalJudgments = buildJudgments();
       const result = processVoterBallot(optionIds, finalJudgments);
@@ -275,7 +267,6 @@ export default function VotePage() {
         cr: result.consistencyRatio,
         voterWeight: result.weight,
       });
-      // onSnapshot will flip myParticipant.votesSubmitted → shows waiting screen
     } catch (err) {
       console.error('Vote submission failed', err);
       setSubmitError('Something went wrong. Please try again.');
@@ -289,7 +280,6 @@ export default function VotePage() {
     try {
       const fn = httpsCallable(getClientFunctions(), 'tabulateResults');
       await fn({ sessionId });
-      // onSnapshot will update status to 'results' and phase routing will redirect
     } catch (err) {
       console.error('Failed to tabulate results', err);
     } finally {
@@ -298,29 +288,29 @@ export default function VotePage() {
   }
 
   // ---------------------------------------------------------------------------
-  // Loading states (no HostBar)
+  // Loading states
   // ---------------------------------------------------------------------------
   if (!initDone || !storedSession) {
     return (
-      <main style={{ padding: '2rem' }}>
-        <p>Loading…</p>
+      <main className="p-8">
+        <p className="text-brand-muted">Loading…</p>
       </main>
     );
   }
 
   if (!session) {
     return (
-      <main style={{ padding: '2rem' }}>
-        <p>Connecting…</p>
+      <main className="p-8">
+        <p className="text-brand-muted">Connecting…</p>
       </main>
     );
   }
 
   if (session.status === 'closed') {
     return (
-      <main style={{ padding: '2rem', maxWidth: '480px' }}>
-        <h1>NomNomination Closed</h1>
-        <p style={{ color: '#555' }}>This NomNomination is closed.</p>
+      <main className="max-w-lg mx-auto px-6 py-8">
+        <h1 className="text-2xl font-bold mb-2">NomNomination Closed</h1>
+        <p className="text-brand-muted">This NomNomination is closed.</p>
       </main>
     );
   }
@@ -343,79 +333,46 @@ export default function VotePage() {
             tabulating={tabulating}
           />
         )}
-        <main style={{ padding: '2rem', maxWidth: '480px' }}>
-          <h1 style={{ marginBottom: '0.5rem' }}>Your vote is in! 🗳️</h1>
-          <p style={{ color: '#555', marginBottom: '1.5rem' }}>Waiting for others to vote…</p>
+        <main className="max-w-lg mx-auto px-6 py-8">
+          <h1 className="text-2xl font-bold mb-2">Your vote is in! 🗳️</h1>
+          <p className="text-brand-muted mb-6">Waiting for others to vote…</p>
 
-          <div style={{ marginBottom: '1.5rem' }}>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                marginBottom: '0.4rem',
-                fontSize: '0.9rem',
-                color: '#555',
-              }}
-            >
+          <div className="mb-6">
+            <div className="flex justify-between text-sm text-brand-muted mb-1">
               <span>Votes received</span>
-              <span>
-                {votedCount} of {totalParticipants}
-              </span>
+              <span>{votedCount} of {totalParticipants}</span>
             </div>
-            <div
-              style={{
-                height: '10px',
-                background: '#e5e7eb',
-                borderRadius: '999px',
-                overflow: 'hidden',
-              }}
-            >
+            <div className="h-2.5 bg-brand-border rounded-full overflow-hidden">
               <div
-                style={{
-                  height: '100%',
-                  width: `${progressPct}%`,
-                  background: '#f97316',
-                  borderRadius: '999px',
-                  transition: 'width 0.4s ease',
-                }}
+                className="h-full bg-brand-orange rounded-full transition-[width] duration-400"
+                style={{ width: `${progressPct}%` }}
               />
             </div>
           </div>
 
-          <h2 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '0.75rem' }}>
-            Participants
-          </h2>
-          <ul
-            style={{
-              listStyle: 'none',
-              padding: 0,
-              margin: 0,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.5rem',
-            }}
-          >
-            {Array.from(participants.entries()).map(([pid, p]) => (
-              <li
-                key={pid}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  padding: '0.5rem 0.75rem',
-                  background: '#f9fafb',
-                  borderRadius: '6px',
-                  border: '1px solid #e5e7eb',
-                }}
-              >
-                <span>
-                  {p.votesSubmitted ? '✓ ' : ''}
-                  <span style={{ fontWeight: p.votesSubmitted ? 600 : 400 }}>{p.nickname}</span>
+          <h2 className="text-base font-semibold mb-3">Participants</h2>
+          <ul className="flex flex-col gap-2 p-0 m-0 list-none">
+            {Array.from(participants.entries()).map(([pid, p]) => {
+              const isAway = p.lastSeen
+                ? Date.now() - p.lastSeen.toMillis() > 300_000
+                : false;
+              return (
+                <li
+                  key={pid}
+                  className="flex items-center px-3 py-2 bg-gray-50 rounded-lg border border-brand-border"
+                >
+                  <span className={p.votesSubmitted ? 'font-semibold' : 'font-normal'}>
+                    {p.votesSubmitted ? '✓ ' : ''}{p.nickname}
+                  </span>
                   {pid === storedSession.participantId && (
-                    <span style={{ color: '#9ca3af', fontSize: '0.8rem' }}> (you)</span>
+                    <span className="text-gray-400 text-xs ml-1"> (you)</span>
                   )}
-                </span>
-              </li>
-            ))}
+                  {isAway && pid !== storedSession.participantId && (
+                    <span className="text-gray-400 text-xs italic ml-1"> (away?)</span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </main>
       </div>
@@ -437,38 +394,29 @@ export default function VotePage() {
           tabulating={tabulating}
         />
       )}
-      <main style={{ padding: '2rem', maxWidth: '560px' }}>
-        <h1 style={{ marginBottom: '0.25rem' }}>Cast your vote</h1>
-        <p style={{ color: '#555', marginBottom: '1.75rem' }}>
-          Hi {storedSession.nickname}! For each pair, drag the slider toward the option you prefer.
+      <main className="max-w-xl mx-auto px-6 py-8">
+        <h1 className="text-2xl font-bold mb-1">Cast your vote</h1>
+        <p className="text-brand-muted mb-7">
+          Hi {storedSession.nickname}! Drag each slider toward the option you prefer. Leaving it in the middle means equal preference.
         </p>
 
-        {/* Progress dots */}
         {pairs.length > 0 && (
-          <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '1.5rem' }}>
+          <div className="flex gap-1.5 flex-wrap mb-6">
             {pairs.map((pair) => {
               const answered = (sliders[pair.key] ?? 0) !== 0;
               return (
                 <div
                   key={pair.key}
-                  style={{
-                    width: '12px',
-                    height: '12px',
-                    borderRadius: '50%',
-                    background: answered ? '#f97316' : '#e5e7eb',
-                    transition: 'background 0.2s ease',
-                    flexShrink: 0,
-                  }}
+                  className={`w-3 h-3 rounded-full flex-shrink-0 transition-colors duration-200 ${
+                    answered ? 'bg-brand-orange' : 'bg-brand-border'
+                  }`}
                 />
               );
             })}
           </div>
         )}
 
-        <form
-          onSubmit={handleSubmit}
-          style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}
-        >
+        <form onSubmit={handleSubmit} className="flex flex-col gap-6">
           {pairs.map((pair) => {
             const v = sliders[pair.key] ?? 0;
             const label = preferenceLabel(v, pair.left, pair.right);
@@ -476,66 +424,32 @@ export default function VotePage() {
             return (
               <div
                 key={pair.key}
-                style={{
-                  padding: '1.25rem',
-                  borderRadius: '10px',
-                  border: '1px solid #e5e7eb',
-                  background: '#fafafa',
-                }}
+                className="p-5 rounded-xl border border-brand-border bg-gray-50 shadow-sm"
               >
-                {/* Pair label */}
-                <p
-                  style={{
-                    margin: '0 0 0.75rem',
-                    fontWeight: 600,
-                    fontSize: '1rem',
-                    textAlign: 'center',
-                    color: '#1f2937',
-                  }}
-                >
-                  {pair.left.emoji ? `${pair.left.emoji} ` : ''}
-                  {pair.left.name}
-                  {'  vs  '}
-                  {pair.right.emoji ? `${pair.right.emoji} ` : ''}
-                  {pair.right.name}
-                </p>
+                <div className="flex items-center justify-center gap-3 mb-3">
+                  <div className="flex items-center gap-2">
+                    <RestaurantLogo name={pair.left.name} emoji={pair.left.emoji} size="sm" />
+                    <span className="font-bold text-base text-gray-800">{pair.left.name}</span>
+                  </div>
+                  <span className="text-brand-muted text-sm font-medium">vs</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-base text-gray-800">{pair.right.name}</span>
+                    <RestaurantLogo name={pair.right.name} emoji={pair.right.emoji} size="sm" />
+                  </div>
+                </div>
 
-                {/* Side labels */}
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    fontSize: '0.78rem',
-                    marginBottom: '0.25rem',
-                  }}
-                >
-                  <span
-                    style={{
-                      fontWeight: v > 0 ? 700 : 400,
-                      color: v > 0 ? '#f97316' : '#6b7280',
-                    }}
-                  >
+                <div className="flex justify-between text-xs mb-1">
+                  <span className={v > 0 ? 'font-bold text-brand-orange' : 'font-normal text-brand-muted'}>
                     {pair.left.name}
                   </span>
-                  <span
-                    style={{
-                      fontWeight: v === 0 ? 700 : 400,
-                      color: v === 0 ? '#374151' : '#6b7280',
-                    }}
-                  >
+                  <span className={v === 0 ? 'font-bold text-gray-700' : 'font-normal text-brand-muted'}>
                     Equal
                   </span>
-                  <span
-                    style={{
-                      fontWeight: v < 0 ? 700 : 400,
-                      color: v < 0 ? '#f97316' : '#6b7280',
-                    }}
-                  >
+                  <span className={v < 0 ? 'font-bold text-brand-orange' : 'font-normal text-brand-muted'}>
                     {pair.right.name}
                   </span>
                 </div>
 
-                {/* Slider */}
                 <input
                   type="range"
                   min={-8}
@@ -543,18 +457,13 @@ export default function VotePage() {
                   step={1}
                   value={-v}
                   onChange={(e) => handleSlider(pair.key, -parseInt(e.target.value, 10))}
-                  style={{ width: '100%', cursor: 'pointer', accentColor: '#f97316' }}
+                  className="w-full cursor-pointer accent-orange-500"
                 />
 
-                {/* Preference strength */}
                 <p
-                  style={{
-                    margin: '0.4rem 0 0',
-                    fontSize: '0.85rem',
-                    textAlign: 'center',
-                    color: v === 0 ? '#9ca3af' : '#374151',
-                    fontStyle: v === 0 ? 'italic' : 'normal',
-                  }}
+                  className={`mt-1.5 text-sm text-center ${
+                    v === 0 ? 'text-gray-400 italic' : 'text-gray-700'
+                  }`}
                 >
                   {label}
                 </p>
@@ -562,41 +471,24 @@ export default function VotePage() {
             );
           })}
 
-          {/* Live CR feedback */}
           {ballot.length >= 2 && (
             <p
-              style={{
-                margin: 0,
-                padding: '0.75rem 1rem',
-                borderRadius: '8px',
-                background: '#f9fafb',
-                border: '1px solid #e5e7eb',
-                fontSize: '0.9rem',
-                color: crInfo.color,
-                fontWeight: 500,
-              }}
+              className={`p-3 rounded-lg bg-gray-50 border border-brand-border text-sm font-medium ${crInfo.className}`}
             >
               {crInfo.text}
             </p>
           )}
 
-          {submitError && (
-            <p style={{ color: '#c00', margin: 0, fontSize: '0.9rem' }}>{submitError}</p>
-          )}
+          {submitError && <p className="text-red-600 text-sm">{submitError}</p>}
 
           <button
             type="submit"
             disabled={!allAnswered || submitting}
-            style={{
-              padding: '0.85rem',
-              fontSize: '1rem',
-              fontWeight: 600,
-              borderRadius: '6px',
-              border: 'none',
-              background: !allAnswered || submitting ? '#ccc' : '#f97316',
-              color: '#fff',
-              cursor: !allAnswered || submitting ? 'not-allowed' : 'pointer',
-            }}
+            className={`w-full py-3 rounded-xl font-bold text-white transition-colors ${
+              !allAnswered || submitting
+                ? 'bg-gray-300 cursor-not-allowed'
+                : 'bg-brand-orange hover:bg-orange-600 cursor-pointer'
+            }`}
           >
             {submitting ? 'Submitting…' : 'Submit my vote'}
           </button>

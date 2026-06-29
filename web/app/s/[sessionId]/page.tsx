@@ -43,7 +43,7 @@ export default function JoinPage() {
   const [error, setError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
 
-  // 1. Sign in anonymously, then check localStorage for existing session join
+  // 1. Sign in anonymously
   useEffect(() => {
     const auth = getClientAuth();
     const unsub = onAuthStateChanged(auth, async (u) => {
@@ -53,7 +53,6 @@ export default function JoinPage() {
       } else {
         try {
           await signInAnonymously(auth);
-          // onAuthStateChanged will fire again with the new user
         } catch (err) {
           console.error('Anonymous sign-in failed', err);
           setAuthReady(true);
@@ -71,7 +70,6 @@ export default function JoinPage() {
       if (stored) {
         const parsed: StoredSession = JSON.parse(stored);
         if (parsed.sessionId === sessionId && parsed.participantId === authUser.uid) {
-          // Already joined — go straight to nominate
           router.replace(`/s/${sessionId}/nominate`);
           return;
         }
@@ -101,10 +99,21 @@ export default function JoinPage() {
     try {
       const db = getClientDb();
 
-      // Check if session exists
       const sessionSnap = await getDoc(doc(db, 'sessions', sessionId));
       if (!sessionSnap.exists()) {
         setError('NomNomination not found. Check your link and try again.');
+        setJoining(false);
+        return;
+      }
+
+      // Late joiner: redirect to the correct phase without creating a participant doc
+      const sessionStatus = sessionSnap.data()?.status as string;
+      if (sessionStatus === 'results') {
+        router.replace(`/s/${sessionId}/result`);
+        return;
+      }
+      if (sessionStatus === 'closed') {
+        setError('This NomNomination is closed.');
         setJoining(false);
         return;
       }
@@ -117,7 +126,6 @@ export default function JoinPage() {
       );
       const snap = await getDocs(q);
       if (!snap.empty) {
-        // Allow the same uid to re-use its own nickname (handles page refresh)
         const isSelf = snap.docs.some((d) => d.id === authUser.uid);
         if (!isSelf) {
           setError('That nickname is already taken. Pick another!');
@@ -126,7 +134,6 @@ export default function JoinPage() {
         }
       }
 
-      // Create or update participant doc
       await setDoc(
         doc(db, 'sessions', sessionId, 'participants', authUser.uid),
         {
@@ -140,7 +147,6 @@ export default function JoinPage() {
         }
       );
 
-      // Persist join to localStorage for rejoin detection
       const stored: StoredSession = {
         sessionId,
         participantId: authUser.uid,
@@ -148,7 +154,12 @@ export default function JoinPage() {
       };
       localStorage.setItem(storageKey(sessionId), JSON.stringify(stored));
 
-      router.push(`/s/${sessionId}/nominate`);
+      // Late joiner during voting goes straight to the vote page
+      if (sessionStatus === 'voting') {
+        router.push(`/s/${sessionId}/vote`);
+      } else {
+        router.push(`/s/${sessionId}/nominate`);
+      }
     } catch (err) {
       console.error('Join failed', err);
       setError('Something went wrong. Please try again.');
@@ -158,25 +169,30 @@ export default function JoinPage() {
 
   if (!authReady) {
     return (
-      <main style={{ padding: '2rem' }}>
-        <p>Connecting…</p>
+      <main className="p-8">
+        <p className="text-brand-muted">Connecting…</p>
       </main>
     );
   }
 
   return (
-    <main style={{ padding: '2rem', maxWidth: '400px' }}>
-      <h1 style={{ marginBottom: '0.5rem' }}>Join the group</h1>
-      <p style={{ color: '#555', marginBottom: '1.5rem' }}>
+    <main className="max-w-sm mx-auto px-6 py-10">
+      <div className="mb-8 text-center">
+        <p className="text-5xl mb-2">🍽️</p>
+        <h1 className="text-2xl font-bold tracking-tight">NomNominate</h1>
+        <p className="text-brand-muted text-sm mt-1">
+          Overengineered restaurant decisions for hangry groups.
+        </p>
+      </div>
+
+      <h2 className="text-lg font-semibold mb-1">Join the group</h2>
+      <p className="text-brand-muted mb-6 text-sm">
         Pick a nickname to join this NomNomination.
       </p>
 
-      <form onSubmit={handleJoin} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      <form onSubmit={handleJoin} className="flex flex-col gap-4">
         <div>
-          <label
-            htmlFor="nickname"
-            style={{ display: 'block', marginBottom: '0.4rem', fontWeight: 600, fontSize: '0.95rem' }}
-          >
+          <label htmlFor="nickname" className="block mb-1 font-semibold text-sm">
             Your nickname
           </label>
           <input
@@ -187,34 +203,20 @@ export default function JoinPage() {
             maxLength={20}
             placeholder="e.g. TacoLover"
             autoFocus
-            style={{
-              width: '100%',
-              padding: '0.6rem 0.75rem',
-              fontSize: '1rem',
-              borderRadius: '6px',
-              border: '1px solid #d1d5db',
-              boxSizing: 'border-box',
-            }}
+            className="w-full px-3 py-2 text-base rounded-lg border border-brand-border focus:outline-none focus:ring-2 focus:ring-brand-orange"
           />
         </div>
 
-        {error && (
-          <p style={{ color: '#c00', margin: 0, fontSize: '0.9rem' }}>{error}</p>
-        )}
+        {error && <p className="text-red-600 text-sm">{error}</p>}
 
         <button
           type="submit"
           disabled={joining}
-          style={{
-            padding: '0.75rem',
-            fontSize: '1rem',
-            cursor: joining ? 'not-allowed' : 'pointer',
-            borderRadius: '6px',
-            border: 'none',
-            background: joining ? '#ccc' : '#f97316',
-            color: '#fff',
-            fontWeight: 600,
-          }}
+          className={`w-full py-3 rounded-xl font-bold text-white transition-colors ${
+            joining
+              ? 'bg-gray-300 cursor-not-allowed'
+              : 'bg-brand-orange hover:bg-orange-600 cursor-pointer'
+          }`}
         >
           {joining ? 'Joining…' : 'Join'}
         </button>

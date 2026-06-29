@@ -7,6 +7,8 @@ import {
   collection,
   onSnapshot,
   getDoc,
+  updateDoc,
+  serverTimestamp,
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { getClientDb, getClientFunctions } from '@/lib/firebase';
@@ -33,6 +35,7 @@ interface SessionData {
 interface ParticipantData {
   nickname: string;
   nominationsSubmitted: boolean;
+  lastSeen?: { toMillis: () => number };
 }
 
 interface StoredSession {
@@ -66,28 +69,21 @@ export default function NominatePage() {
   const sessionId = params.sessionId;
   const router = useRouter();
 
-  // Local auth/participant from localStorage
   const [storedSession, setStoredSession] = useState<StoredSession | null>(null);
   const [initDone, setInitDone] = useState(false);
 
-  // Firestore live data
   const [session, setSession] = useState<SessionData | null>(null);
   const [participants, setParticipants] = useState<Map<string, ParticipantData>>(new Map());
 
-  // Nomination form state
   const [selectedSeeds, setSelectedSeeds] = useState<Set<string>>(new Set());
   const [freeTexts, setFreeTexts] = useState<[string, string, string]>(['', '', '']);
   const [freeEmojis, setFreeEmojis] = useState<[string, string, string]>(['', '', '']);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  // Creator advance state
   const [advancing, setAdvancing] = useState(false);
-
-  // Nudge state (local only — no real push yet)
   const [nudged, setNudged] = useState<Record<string, boolean>>({});
 
-  // Track if we've already redirected to avoid double-redirect
   const redirectedRef = useRef(false);
 
   // ---------------------------------------------------------------------------
@@ -114,7 +110,7 @@ export default function NominatePage() {
   }, [sessionId, router]);
 
   // ---------------------------------------------------------------------------
-  // 2. Verify participant doc exists in Firestore (guard against Firestore reset)
+  // 2. Verify participant doc exists
   // ---------------------------------------------------------------------------
   useEffect(() => {
     if (!initDone || !storedSession) return;
@@ -126,11 +122,23 @@ export default function NominatePage() {
           router.replace(`/s/${sessionId}`);
         }
       })
-      .catch(() => {
-        // If we can't verify, leave the user here — they'll see an error if Firestore
-        // is unreachable, rather than bouncing them to the join page unnecessarily.
-      });
+      .catch(() => {});
   }, [initDone, storedSession, sessionId, router]);
+
+  // ---------------------------------------------------------------------------
+  // Heartbeat: keep lastSeen fresh every 60 seconds
+  // ---------------------------------------------------------------------------
+  useEffect(() => {
+    if (!initDone || !storedSession) return;
+    const db = getClientDb();
+    const pid = storedSession.participantId;
+    const interval = setInterval(() => {
+      updateDoc(doc(db, 'sessions', sessionId, 'participants', pid), {
+        lastSeen: serverTimestamp(),
+      }).catch(() => {});
+    }, 60_000);
+    return () => clearInterval(interval);
+  }, [initDone, storedSession, sessionId]);
 
   // ---------------------------------------------------------------------------
   // 3. Subscribe to session + participants
@@ -139,21 +147,16 @@ export default function NominatePage() {
     if (!initDone || !storedSession) return;
     const db = getClientDb();
 
-    const unsubSession = onSnapshot(
-      doc(db, 'sessions', sessionId),
-      (snap) => {
-        if (!snap.exists()) return;
-        setSession(snap.data() as SessionData);
-      }
-    );
+    const unsubSession = onSnapshot(doc(db, 'sessions', sessionId), (snap) => {
+      if (!snap.exists()) return;
+      setSession(snap.data() as SessionData);
+    });
 
     const unsubParticipants = onSnapshot(
       collection(db, 'sessions', sessionId, 'participants'),
       (snap) => {
         const map = new Map<string, ParticipantData>();
-        snap.docs.forEach((d) => {
-          map.set(d.id, d.data() as ParticipantData);
-        });
+        snap.docs.forEach((d) => map.set(d.id, d.data() as ParticipantData));
         setParticipants(map);
       }
     );
@@ -181,20 +184,11 @@ export default function NominatePage() {
   // ---------------------------------------------------------------------------
   // Derived state
   // ---------------------------------------------------------------------------
-  const myParticipant = storedSession
-    ? participants.get(storedSession.participantId)
-    : undefined;
-
+  const myParticipant = storedSession ? participants.get(storedSession.participantId) : undefined;
   const hasSubmitted = myParticipant?.nominationsSubmitted === true;
-
   const totalParticipants = participants.size;
-  const submittedCount = Array.from(participants.values()).filter(
-    (p) => p.nominationsSubmitted
-  ).length;
-
-  const hasAnyNomination =
-    selectedSeeds.size > 0 || freeTexts.some((t) => t.trim().length > 0);
-
+  const submittedCount = Array.from(participants.values()).filter((p) => p.nominationsSubmitted).length;
+  const hasAnyNomination = selectedSeeds.size > 0 || freeTexts.some((t) => t.trim().length > 0);
   const isCreator = storedSession?.participantId === session?.creatorUid;
 
   // ---------------------------------------------------------------------------
@@ -203,11 +197,8 @@ export default function NominatePage() {
   function toggleSeed(seedId: string) {
     setSelectedSeeds((prev) => {
       const next = new Set(prev);
-      if (next.has(seedId)) {
-        next.delete(seedId);
-      } else {
-        next.add(seedId);
-      }
+      if (next.has(seedId)) next.delete(seedId);
+      else next.add(seedId);
       return next;
     });
   }
@@ -238,19 +229,13 @@ export default function NominatePage() {
     try {
       const nominations: NominationInput[] = [];
 
-      // Selected seeds
       for (const seedId of selectedSeeds) {
         const seed = session.seedOptions.find((s) => s.id === seedId);
         if (seed) {
-          nominations.push({
-            text: seed.name,
-            emoji: seed.emoji,
-            source: 'seed',
-          });
+          nominations.push({ text: seed.name, emoji: seed.emoji, source: 'seed' });
         }
       }
 
-      // Free-text entries
       for (let i = 0; i < MAX_FREE_TEXT; i++) {
         const text = freeTexts[i].trim();
         if (text) {
@@ -262,7 +247,6 @@ export default function NominatePage() {
       }
 
       await submitNominations(sessionId, storedSession.participantId, nominations);
-      // State will update via onSnapshot — hasSubmitted becomes true → shows waiting screen
     } catch (err) {
       console.error('Submission failed', err);
       setSubmitError('Something went wrong. Please try again.');
@@ -287,29 +271,29 @@ export default function NominatePage() {
   }
 
   // ---------------------------------------------------------------------------
-  // Loading / closed states (no HostBar on these)
+  // Loading / closed states
   // ---------------------------------------------------------------------------
   if (!initDone || !storedSession) {
     return (
-      <main style={{ padding: '2rem' }}>
-        <p>Loading…</p>
+      <main className="p-8">
+        <p className="text-brand-muted">Loading…</p>
       </main>
     );
   }
 
   if (!session) {
     return (
-      <main style={{ padding: '2rem' }}>
-        <p>Connecting…</p>
+      <main className="p-8">
+        <p className="text-brand-muted">Connecting…</p>
       </main>
     );
   }
 
   if (session.status === 'closed') {
     return (
-      <main style={{ padding: '2rem', maxWidth: '480px' }}>
-        <h1>NomNomination Closed</h1>
-        <p style={{ color: '#555' }}>This NomNomination is closed.</p>
+      <main className="max-w-lg mx-auto px-6 py-8">
+        <h1 className="text-2xl font-bold mb-2">NomNomination Closed</h1>
+        <p className="text-brand-muted">This NomNomination is closed.</p>
       </main>
     );
   }
@@ -318,8 +302,7 @@ export default function NominatePage() {
   // Waiting screen
   // ---------------------------------------------------------------------------
   if (hasSubmitted) {
-    const progressPct =
-      totalParticipants > 0 ? (submittedCount / totalParticipants) * 100 : 0;
+    const progressPct = totalParticipants > 0 ? (submittedCount / totalParticipants) * 100 : 0;
 
     return (
       <div>
@@ -335,111 +318,68 @@ export default function NominatePage() {
             advancing={advancing}
           />
         )}
-        <main style={{ padding: '2rem', maxWidth: '480px' }}>
-          <h1 style={{ marginBottom: '0.5rem' }}>You&rsquo;re in! 🎉</h1>
-          <p style={{ color: '#555', marginBottom: '1.5rem' }}>
-            Waiting for others to nominate…
-          </p>
+        <main className="max-w-lg mx-auto px-6 py-8">
+          <h1 className="text-2xl font-bold mb-2">You&rsquo;re in! 🎉</h1>
+          <p className="text-brand-muted mb-6">Waiting for others to nominate…</p>
 
           {session.ballotConfirmPending ? (
-            <p
-              style={{
-                padding: '0.75rem 1rem',
-                background: '#fff7ed',
-                border: '1px solid #fed7aa',
-                borderRadius: '8px',
-                color: '#9a3412',
-                marginBottom: '1.5rem',
-              }}
-            >
+            <p className="p-4 bg-brand-warm border border-orange-200 rounded-xl text-orange-900 mb-6">
               🧑‍🍳 The chef is finalizing the menu… hang tight!
             </p>
           ) : (
-            <div style={{ marginBottom: '1.5rem' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  marginBottom: '0.4rem',
-                  fontSize: '0.9rem',
-                  color: '#555',
-                }}
-              >
+            <div className="mb-6">
+              <div className="flex justify-between text-sm text-brand-muted mb-1">
                 <span>Nominations received</span>
-                <span>
-                  {submittedCount} of {totalParticipants}
-                </span>
+                <span>{submittedCount} of {totalParticipants}</span>
               </div>
-              <div
-                style={{
-                  height: '10px',
-                  background: '#e5e7eb',
-                  borderRadius: '999px',
-                  overflow: 'hidden',
-                }}
-              >
+              <div className="h-2.5 bg-brand-border rounded-full overflow-hidden">
                 <div
-                  style={{
-                    height: '100%',
-                    width: `${progressPct}%`,
-                    background: '#f97316',
-                    borderRadius: '999px',
-                    transition: 'width 0.4s ease',
-                  }}
+                  className="h-full bg-brand-orange rounded-full transition-[width] duration-400"
+                  style={{ width: `${progressPct}%` }}
                 />
               </div>
             </div>
           )}
 
-          <h2 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '0.75rem' }}>
-            Participants
-          </h2>
-          <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            {Array.from(participants.entries()).map(([pid, p]) => (
-              <li
-                key={pid}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '0.5rem 0.75rem',
-                  background: '#f9fafb',
-                  borderRadius: '6px',
-                  border: '1px solid #e5e7eb',
-                }}
-              >
-                <span>
-                  {p.nominationsSubmitted ? '✓ ' : ''}
-                  <span style={{ fontWeight: p.nominationsSubmitted ? 600 : 400 }}>
-                    {p.nickname}
-                  </span>
-                  {pid === storedSession.participantId && (
-                    <span style={{ color: '#9ca3af', fontSize: '0.8rem' }}> (you)</span>
-                  )}
-                </span>
-                {!p.nominationsSubmitted && pid !== storedSession.participantId && (
+          <h2 className="text-base font-semibold mb-3">Participants</h2>
+          <ul className="flex flex-col gap-2 p-0 m-0 list-none">
+            {Array.from(participants.entries()).map(([pid, p]) => {
+              const isAway = p.lastSeen
+                ? Date.now() - p.lastSeen.toMillis() > 300_000
+                : false;
+              return (
+                <li
+                  key={pid}
+                  className="flex items-center justify-between px-3 py-2 bg-gray-50 rounded-lg border border-brand-border"
+                >
                   <span>
-                    {nudged[pid] ? (
-                      <span style={{ fontSize: '0.8rem', color: '#f97316' }}>🍕 Poke sent!</span>
-                    ) : (
-                      <button
-                        onClick={() => handleNudge(pid)}
-                        style={{
-                          fontSize: '0.8rem',
-                          padding: '0.25rem 0.6rem',
-                          borderRadius: '4px',
-                          border: '1px solid #d1d5db',
-                          background: '#fff',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        Nudge
-                      </button>
+                    <span className={p.nominationsSubmitted ? 'font-semibold' : 'font-normal'}>
+                      {p.nominationsSubmitted ? '✓ ' : ''}{p.nickname}
+                    </span>
+                    {pid === storedSession.participantId && (
+                      <span className="text-gray-400 text-xs"> (you)</span>
+                    )}
+                    {isAway && pid !== storedSession.participantId && (
+                      <span className="text-gray-400 text-xs italic"> (away?)</span>
                     )}
                   </span>
-                )}
-              </li>
-            ))}
+                  {!p.nominationsSubmitted && pid !== storedSession.participantId && (
+                    <span>
+                      {nudged[pid] ? (
+                        <span className="text-xs text-brand-orange">🍕 Poke sent!</span>
+                      ) : (
+                        <button
+                          onClick={() => handleNudge(pid)}
+                          className="text-xs px-2 py-1 rounded border border-brand-border bg-white cursor-pointer hover:bg-gray-50"
+                        >
+                          Nudge
+                        </button>
+                      )}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </main>
       </div>
@@ -463,20 +403,17 @@ export default function NominatePage() {
           advancing={advancing}
         />
       )}
-      <main style={{ padding: '2rem', maxWidth: '520px' }}>
-        <h1 style={{ marginBottom: '0.25rem' }}>Nominate</h1>
-        <p style={{ color: '#555', marginBottom: '1.75rem' }}>
+      <main className="max-w-xl mx-auto px-6 py-8">
+        <h1 className="text-2xl font-bold mb-1">Nominate</h1>
+        <p className="text-brand-muted mb-7">
           Hi {storedSession.nickname}! Pick from the list below and/or add your own suggestions.
         </p>
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-          {/* Seed chips */}
+        <form onSubmit={handleSubmit} className="flex flex-col gap-8">
           {session.seedOptions.length > 0 && (
             <section>
-              <h2 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '0.75rem' }}>
-                Suggested options
-              </h2>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <h2 className="text-base font-semibold mb-3">Suggested options</h2>
+              <div className="flex flex-wrap gap-2">
                 {session.seedOptions.map((seed) => {
                   const selected = selectedSeeds.has(seed.id);
                   return (
@@ -484,17 +421,11 @@ export default function NominatePage() {
                       key={seed.id}
                       type="button"
                       onClick={() => toggleSeed(seed.id)}
-                      style={{
-                        padding: '0.45rem 0.9rem',
-                        borderRadius: '999px',
-                        border: selected ? '2px solid #f97316' : '2px solid #d1d5db',
-                        background: selected ? '#fff7ed' : '#fff',
-                        color: selected ? '#c2410c' : '#374151',
-                        fontWeight: selected ? 600 : 400,
-                        cursor: 'pointer',
-                        fontSize: '0.95rem',
-                        transition: 'all 0.15s ease',
-                      }}
+                      className={`px-4 py-1.5 rounded-full text-sm cursor-pointer transition-all border-2 ${
+                        selected
+                          ? 'border-brand-orange bg-brand-warm text-orange-700 font-semibold'
+                          : 'border-brand-border bg-white text-gray-700 font-normal'
+                      }`}
                     >
                       {seed.emoji ?? '🍽️'} {seed.name}
                     </button>
@@ -504,39 +435,23 @@ export default function NominatePage() {
             </section>
           )}
 
-          {/* Free-text inputs */}
           <section>
-            <h2 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '0.75rem' }}>
-              Your suggestions
-            </h2>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            <h2 className="text-base font-semibold mb-3">Your suggestions</h2>
+            <div className="flex flex-col gap-3">
               {([0, 1, 2] as const).map((i) => (
-                <div key={i} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                <div key={i} className="flex gap-2 items-center">
                   <input
                     type="text"
                     value={freeEmojis[i]}
                     onChange={(e) => updateFreeEmoji(i, e.target.value)}
                     placeholder="🍕"
                     maxLength={2}
-                    style={{
-                      width: '3rem',
-                      padding: '0.6rem 0.4rem',
-                      fontSize: '1.1rem',
-                      borderRadius: '6px',
-                      border: '1px solid #d1d5db',
-                      textAlign: 'center',
-                      flexShrink: 0,
-                    }}
+                    className="w-12 px-1 py-2 text-xl rounded-lg border border-brand-border text-center flex-shrink-0 focus:outline-none focus:ring-2 focus:ring-brand-orange"
                   />
-                  <div style={{ flex: 1 }}>
+                  <div className="flex-1">
                     <label
                       htmlFor={`free-text-${i}`}
-                      style={{
-                        display: 'block',
-                        fontSize: '0.8rem',
-                        color: '#6b7280',
-                        marginBottom: '0.2rem',
-                      }}
+                      className="block text-xs text-brand-muted mb-0.5"
                     >
                       Your suggestion #{i + 1}
                     </label>
@@ -546,14 +461,7 @@ export default function NominatePage() {
                       value={freeTexts[i]}
                       onChange={(e) => updateFreeText(i, e.target.value)}
                       placeholder="e.g. Tony's Pizza"
-                      style={{
-                        width: '100%',
-                        padding: '0.6rem 0.75rem',
-                        fontSize: '1rem',
-                        borderRadius: '6px',
-                        border: '1px solid #d1d5db',
-                        boxSizing: 'border-box',
-                      }}
+                      className="w-full px-3 py-2 text-base rounded-lg border border-brand-border focus:outline-none focus:ring-2 focus:ring-brand-orange"
                     />
                   </div>
                 </div>
@@ -561,23 +469,16 @@ export default function NominatePage() {
             </div>
           </section>
 
-          {submitError && (
-            <p style={{ color: '#c00', margin: 0, fontSize: '0.9rem' }}>{submitError}</p>
-          )}
+          {submitError && <p className="text-red-600 text-sm">{submitError}</p>}
 
           <button
             type="submit"
             disabled={!hasAnyNomination || submitting}
-            style={{
-              padding: '0.8rem',
-              fontSize: '1rem',
-              fontWeight: 600,
-              borderRadius: '6px',
-              border: 'none',
-              background: !hasAnyNomination || submitting ? '#ccc' : '#f97316',
-              color: '#fff',
-              cursor: !hasAnyNomination || submitting ? 'not-allowed' : 'pointer',
-            }}
+            className={`w-full py-3 rounded-xl font-bold text-white transition-colors ${
+              !hasAnyNomination || submitting
+                ? 'bg-gray-300 cursor-not-allowed'
+                : 'bg-brand-orange hover:bg-orange-600 cursor-pointer'
+            }`}
           >
             {submitting ? 'Submitting…' : 'Submit nominations'}
           </button>

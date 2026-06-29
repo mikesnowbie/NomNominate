@@ -40,3 +40,6 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# Compound Engineering local config
+.compound-engineering/*.local.yaml
