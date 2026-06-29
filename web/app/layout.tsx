@@ -23,7 +23,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>
+      <body className="font-sans antialiased bg-gray-50 text-gray-900">
           <AuthProvider>{children}</AuthProvider>
         </body>
     </html>

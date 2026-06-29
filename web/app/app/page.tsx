@@ -20,6 +20,12 @@ interface ActiveSession {
   createdAt: { seconds: number };
 }
 
+const statusBadge: Record<ActiveSession['status'], { label: string; className: string }> = {
+  nominating: { label: 'Nominating', className: 'bg-orange-500 text-white' },
+  voting: { label: 'Voting', className: 'bg-blue-500 text-white' },
+  results: { label: 'Results', className: 'bg-green-500 text-white' },
+};
+
 export default function CreatorDashboard() {
   const { user, loading } = useAuthContext();
   const [activeSessions, setActiveSessions] = useState<ActiveSession[]>([]);
@@ -30,23 +36,15 @@ export default function CreatorDashboard() {
       return;
     }
     const db = getClientDb();
-    const q = query(
-      collection(db, 'sessions'),
-      where('creatorUid', '==', user.uid)
-    );
+    const q = query(collection(db, 'sessions'), where('creatorUid', '==', user.uid));
     const unsub = onSnapshot(q, (snap) => {
       const sessions: ActiveSession[] = [];
       snap.docs.forEach((d) => {
         const data = d.data();
         if (data.status !== 'closed') {
-          sessions.push({
-            id: d.id,
-            status: data.status as ActiveSession['status'],
-            createdAt: data.createdAt,
-          });
+          sessions.push({ id: d.id, status: data.status, createdAt: data.createdAt });
         }
       });
-      // Sort newest first
       sessions.sort((a, b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0));
       setActiveSessions(sessions);
     });
@@ -55,40 +53,29 @@ export default function CreatorDashboard() {
 
   if (loading) {
     return (
-      <main style={{ padding: '2rem' }}>
-        <p>Loading…</p>
+      <main className="p-8">
+        <p className="text-brand-muted">Loading…</p>
       </main>
     );
   }
 
   if (!user) {
     return (
-      <main style={{ padding: '2rem' }}>
-        <h1>NomNominate</h1>
-        <p>Sign in to start and manage group restaurant NomNominations.</p>
+      <main className="max-w-sm mx-auto px-6 py-16 text-center">
+        <p className="text-5xl mb-4">🍽️</p>
+        <h1 className="text-3xl font-bold tracking-tight mb-2">NomNominate</h1>
+        <p className="text-brand-muted mb-8">
+          Overengineered restaurant decisions for hangry groups, powered by the Analytic Hierarchy Process.
+        </p>
         <button
           onClick={() => signInWithGoogle()}
-          style={{
-            marginTop: '1rem',
-            padding: '0.75rem 1.5rem',
-            fontSize: '1rem',
-            cursor: 'pointer',
-            borderRadius: '6px',
-            border: '1px solid #ccc',
-            background: '#fff',
-          }}
+          className="w-full py-3 px-6 rounded-xl border border-brand-border bg-white font-semibold hover:bg-gray-50 cursor-pointer"
         >
           Sign in with Google
         </button>
       </main>
     );
   }
-
-  const statusBadge: Record<ActiveSession['status'], { label: string; color: string }> = {
-    nominating: { label: 'Nominating', color: '#f97316' },
-    voting: { label: 'Voting', color: '#3b82f6' },
-    results: { label: 'Results', color: '#22c55e' },
-  };
 
   const rejoinPath = (s: ActiveSession) => {
     if (s.status === 'nominating') return `/s/${s.id}/nominate`;
@@ -103,15 +90,16 @@ export default function CreatorDashboard() {
   }
 
   return (
-    <main style={{ padding: '2rem' }}>
-      <h1>Welcome, {user.displayName ?? user.email}!</h1>
+    <main className="max-w-2xl mx-auto px-6 py-8">
+      <h1 className="text-2xl font-bold mb-1">
+        Welcome, {user.displayName ?? user.email}!
+      </h1>
+      <p className="text-brand-muted mb-6 text-sm">Ready to overengineer your next group lunch?</p>
 
       {activeSessions.length > 0 && (
-        <section style={{ marginTop: '1.5rem', marginBottom: '2rem', maxWidth: '560px' }}>
-          <h2 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: '1rem' }}>
-            Your active NomNominations
-          </h2>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+        <section className="mb-8">
+          <h2 className="text-base font-semibold mb-3">Your active NomNominations</h2>
+          <div className="flex flex-col gap-3">
             {activeSessions.map((s) => {
               const badge = statusBadge[s.status];
               const dateStr = s.createdAt
@@ -120,51 +108,23 @@ export default function CreatorDashboard() {
               return (
                 <div
                   key={s.id}
-                  style={{
-                    padding: '0.875rem 1rem',
-                    border: '1px solid #e5e7eb',
-                    borderRadius: '8px',
-                    background: '#fafafa',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.75rem',
-                    flexWrap: 'wrap',
-                  }}
+                  className="p-3.5 border border-brand-border rounded-xl bg-white flex items-center gap-3 flex-wrap"
                 >
-                  <span style={{ fontSize: '0.85rem', color: '#6b7280', fontFamily: 'monospace' }}>
-                    #{s.id}
-                  </span>
-                  <span
-                    style={{
-                      padding: '0.2rem 0.6rem',
-                      borderRadius: '999px',
-                      background: badge.color,
-                      color: '#fff',
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                    }}
-                  >
+                  <span className="text-sm text-brand-muted font-mono">#{s.id}</span>
+                  <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${badge.className}`}>
                     {badge.label}
                   </span>
-                  <span style={{ fontSize: '0.8rem', color: '#9ca3af' }}>{dateStr}</span>
-                  <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                    <a href={rejoinPath(s)} style={{ color: '#f97316', fontSize: '0.9rem', fontWeight: 500 }}>
+                  <span className="text-xs text-gray-400">{dateStr}</span>
+                  <div className="ml-auto flex gap-3 items-center flex-wrap">
+                    <a href={rejoinPath(s)} className="text-brand-orange text-sm font-medium hover:underline">
                       Rejoin →
                     </a>
-                    <a href={`/app/session/${s.id}`} style={{ color: '#6b7280', fontSize: '0.9rem' }}>
+                    <a href={`/app/session/${s.id}`} className="text-brand-muted text-sm hover:underline">
                       Control panel
                     </a>
                     <button
                       onClick={() => handleClose(s.id)}
-                      style={{
-                        fontSize: '0.8rem',
-                        padding: '0.25rem 0.6rem',
-                        borderRadius: '4px',
-                        border: '1px solid #d1d5db',
-                        background: '#fff',
-                        color: '#374151',
-                        cursor: 'pointer',
-                      }}
+                      className="text-xs px-2 py-1 rounded border border-brand-border bg-white text-gray-700 cursor-pointer hover:bg-gray-50"
                     >
                       Close
                     </button>
@@ -176,42 +136,20 @@ export default function CreatorDashboard() {
         </section>
       )}
 
-      <div style={{ marginTop: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem', maxWidth: '320px' }}>
+      <div className="flex flex-col gap-3 max-w-xs">
         <Link href="/app/session/new">
-          <button
-            style={{
-              width: '100%',
-              padding: '0.75rem 1.5rem',
-              fontSize: '1rem',
-              cursor: 'pointer',
-              borderRadius: '6px',
-              border: 'none',
-              background: '#f97316',
-              color: '#fff',
-            }}
-          >
+          <button className="w-full py-3 px-6 rounded-xl bg-brand-orange text-white font-bold cursor-pointer hover:bg-orange-600 transition-colors">
             Start a NomNomination
           </button>
         </Link>
 
-        <Link
-          href="/app/standard-options"
-          style={{ color: '#f97316', textDecoration: 'underline', fontSize: '1rem' }}
-        >
+        <Link href="/app/standard-options" className="text-brand-orange text-sm font-medium hover:underline">
           Manage your restaurants →
         </Link>
 
         <button
           onClick={() => signOut()}
-          style={{
-            marginTop: '1rem',
-            padding: '0.5rem 1rem',
-            fontSize: '0.9rem',
-            cursor: 'pointer',
-            borderRadius: '6px',
-            border: '1px solid #ccc',
-            background: '#fff',
-          }}
+          className="mt-2 py-2 px-4 rounded-lg border border-brand-border bg-white text-sm cursor-pointer hover:bg-gray-50"
         >
           Sign out
         </button>

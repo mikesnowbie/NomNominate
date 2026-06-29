@@ -29,14 +29,10 @@ export default function StandardOptionsPage() {
   const [emoji, setEmoji] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Redirect if not signed in once loading is done
   useEffect(() => {
-    if (!loading && !user) {
-      router.replace('/app');
-    }
+    if (!loading && !user) router.replace('/app');
   }, [loading, user, router]);
 
-  // Real-time listener
   useEffect(() => {
     if (!user) return;
     const db = getClientDb();
@@ -62,9 +58,7 @@ export default function StandardOptionsPage() {
       ...(emoji.trim() ? { emoji: emoji.trim() } : {}),
       addedAt: Timestamp.now(),
     };
-    await updateDoc(userRef, {
-      standardOptions: arrayUnion(newOption),
-    });
+    await updateDoc(userRef, { standardOptions: arrayUnion(newOption) });
     setName('');
     setEmoji('');
     setSubmitting(false);
@@ -74,89 +68,69 @@ export default function StandardOptionsPage() {
     if (!user) return;
     const db = getClientDb();
     const userRef = doc(db, 'users', user.uid);
-    await updateDoc(userRef, {
-      standardOptions: arrayRemove(option),
-    });
+    await updateDoc(userRef, { standardOptions: arrayRemove(option) });
   }
 
   if (loading || !user) {
     return (
-      <main style={{ padding: '2rem' }}>
-        <p>Loading…</p>
+      <main className="p-8">
+        <p className="text-brand-muted">Loading…</p>
       </main>
     );
   }
 
   return (
-    <main style={{ padding: '2rem', maxWidth: '480px' }}>
-      <h1>Your Restaurants</h1>
-      <p style={{ color: '#666', marginBottom: '1.5rem' }}>
+    <main className="max-w-lg mx-auto px-6 py-8">
+      <h1 className="text-2xl font-bold mb-1">Your Restaurants</h1>
+      <p className="text-brand-muted mb-6 text-sm">
         These are your standard options — restaurants you often nominate.
       </p>
 
-      <form onSubmit={handleAdd} style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
+      <form onSubmit={handleAdd} className="flex gap-2 mb-6 flex-wrap">
         <input
           type="text"
           placeholder="Restaurant name"
           value={name}
           onChange={(e) => setName(e.target.value)}
           required
-          style={{ flex: '1 1 160px', padding: '0.5rem 0.75rem', fontSize: '1rem', borderRadius: '6px', border: '1px solid #ccc' }}
+          className="flex-1 min-w-40 px-3 py-2 text-base rounded-lg border border-brand-border focus:outline-none focus:ring-2 focus:ring-brand-orange"
         />
         <input
           type="text"
-          placeholder="Emoji (optional)"
+          placeholder="Emoji"
           value={emoji}
           onChange={(e) => setEmoji(e.target.value)}
           maxLength={4}
-          style={{ width: '100px', padding: '0.5rem 0.75rem', fontSize: '1rem', borderRadius: '6px', border: '1px solid #ccc' }}
+          className="w-24 px-3 py-2 text-base rounded-lg border border-brand-border focus:outline-none focus:ring-2 focus:ring-brand-orange"
         />
         <button
           type="submit"
           disabled={submitting || !name.trim()}
-          style={{
-            padding: '0.5rem 1rem',
-            fontSize: '1rem',
-            borderRadius: '6px',
-            border: 'none',
-            background: '#f97316',
-            color: '#fff',
-            cursor: submitting ? 'not-allowed' : 'pointer',
-            opacity: submitting ? 0.7 : 1,
-          }}
+          className={`px-4 py-2 rounded-lg font-semibold text-white ${
+            submitting || !name.trim()
+              ? 'bg-gray-300 cursor-not-allowed'
+              : 'bg-brand-orange hover:bg-orange-600 cursor-pointer'
+          }`}
         >
           Add
         </button>
       </form>
 
       {options.length === 0 ? (
-        <p style={{ color: '#999' }}>No restaurants yet. Add one above!</p>
+        <p className="text-gray-400 text-sm">No restaurants yet. Add one above!</p>
       ) : (
-        <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+        <ul className="list-none p-0 m-0">
           {options.map((opt) => (
             <li
               key={opt.id}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '0.6rem 0',
-                borderBottom: '1px solid #eee',
-              }}
+              className="flex items-center justify-between py-2.5 border-b border-gray-100"
             >
-              <span style={{ fontSize: '1rem' }}>
+              <span className="text-base">
                 {opt.emoji ? `${opt.emoji} ` : ''}{opt.name}
               </span>
               <button
                 onClick={() => handleDelete(opt)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#c00',
-                  cursor: 'pointer',
-                  fontSize: '0.85rem',
-                  padding: '0.25rem 0.5rem',
-                }}
+                className="bg-transparent border-none text-red-500 cursor-pointer text-sm px-2 py-1 hover:text-red-700"
               >
                 Remove
               </button>
@@ -165,8 +139,8 @@ export default function StandardOptionsPage() {
         </ul>
       )}
 
-      <div style={{ marginTop: '2rem' }}>
-        <a href="/app" style={{ color: '#f97316', textDecoration: 'underline' }}>
+      <div className="mt-8">
+        <a href="/app" className="text-brand-orange hover:underline text-sm">
           ← Back to dashboard
         </a>
       </div>

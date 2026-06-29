@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
-import { getClientDb } from '@/lib/firebase';
+import { doc, onSnapshot, updateDoc, getDoc, arrayUnion } from 'firebase/firestore';
+import { getClientDb, getClientAuth } from '@/lib/firebase';
 import HostBar from '@/components/HostBar';
+import RestaurantLogo from '@/components/RestaurantLogo';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -22,6 +23,8 @@ interface SessionData {
   status: 'nominating' | 'voting' | 'results' | 'closed';
   result?: ResultOption[];
   creatorUid: string;
+  voterCount?: number;
+  tieBreakMethod?: string;
 }
 
 interface StoredSession {
@@ -73,7 +76,7 @@ function launchConfetti(canvas: HTMLCanvasElement) {
     for (const p of pieces) {
       p.x += p.vx;
       p.y += p.vy;
-      p.vy += 0.06; // gravity
+      p.vy += 0.06;
       p.angle += p.spin;
       p.alpha = Math.max(0, 1 - elapsed / DURATION);
 
@@ -104,11 +107,13 @@ export default function ResultPage() {
   const [session, setSession] = useState<SessionData | null>(null);
   const [storedSession, setStoredSession] = useState<StoredSession | null>(null);
   const [closing, setClosing] = useState(false);
+  const [winnerSaved, setWinnerSaved] = useState(false);
+  const [winnerDismissed, setWinnerDismissed] = useState(false);
+  const [winnerAlreadyExists, setWinnerAlreadyExists] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const confettiFiredRef = useRef(false);
 
-  // Restore from localStorage (best-effort — results are public)
   useEffect(() => {
     try {
       const raw = localStorage.getItem(`nomnominate_session_${sessionId}`);
@@ -121,7 +126,6 @@ export default function ResultPage() {
     }
   }, [sessionId]);
 
-  // Subscribe to session
   useEffect(() => {
     const db = getClientDb();
     const unsub = onSnapshot(doc(db, 'sessions', sessionId), (snap) => {
@@ -131,7 +135,6 @@ export default function ResultPage() {
     return unsub;
   }, [sessionId]);
 
-  // Confetti on first results render
   useEffect(() => {
     if (
       session?.status === 'results' &&
@@ -147,7 +150,6 @@ export default function ResultPage() {
     return undefined;
   }, [session?.status, session?.result]);
 
-  // Close session
   async function handleClose() {
     if (closing) return;
     setClosing(true);
@@ -163,24 +165,61 @@ export default function ResultPage() {
 
   const isCreator = storedSession?.participantId === session?.creatorUid;
 
+  // Check whether the winner is already in the creator's standard options.
+  useEffect(() => {
+    if (!isCreator || session?.status !== 'results' || !session?.result?.[0]) return;
+    const authUser = getClientAuth().currentUser;
+    if (!authUser || authUser.isAnonymous) return;
+    const db = getClientDb();
+    getDoc(doc(db, 'users', authUser.uid))
+      .then((snap) => {
+        const opts: { name: string }[] = snap.data()?.standardOptions ?? [];
+        const exists = opts.some(
+          (o) => o.name.toLowerCase() === session.result![0].name.toLowerCase(),
+        );
+        setWinnerAlreadyExists(exists);
+      })
+      .catch(() => {});
+  }, [isCreator, session?.status, session?.result]);
+
+  async function handleSaveWinner() {
+    if (!session?.result?.[0]) return;
+    const winner = session.result[0];
+    const authUser = getClientAuth().currentUser;
+    if (!authUser) return;
+    const db = getClientDb();
+    try {
+      await updateDoc(doc(db, 'users', authUser.uid), {
+        standardOptions: arrayUnion({
+          id: `saved_${Date.now()}`,
+          name: winner.name,
+          ...(winner.emoji ? { emoji: winner.emoji } : {}),
+        }),
+      });
+      setWinnerSaved(true);
+    } catch (err) {
+      console.error('Failed to save winner', err);
+    }
+  }
+
   // ---------------------------------------------------------------------------
-  // Render: loading / counting
+  // Counting / loading
   // ---------------------------------------------------------------------------
   if (!session || session.status === 'voting' || session.status === 'nominating') {
     return (
-      <main style={{ padding: '2rem', maxWidth: '480px' }}>
-        <p style={{ fontSize: '1.5rem' }}>Counting votes… 🍕</p>
-        <p style={{ color: '#6b7280' }}>Hang tight while the AHP math does its thing.</p>
+      <main className="max-w-lg mx-auto px-6 py-8">
+        <p className="text-2xl mb-2">Counting votes… 🍕</p>
+        <p className="text-brand-muted">Hang tight while the AHP math does its thing.</p>
       </main>
     );
   }
 
   if (session.status === 'closed') {
     return (
-      <main style={{ padding: '2rem', maxWidth: '480px' }}>
-        <h1>NomNomination Closed</h1>
-        <p style={{ color: '#555' }}>This NomNomination is now closed.</p>
-        <a href="/app" style={{ color: '#f97316' }}>← Back to home</a>
+      <main className="max-w-lg mx-auto px-6 py-8">
+        <h1 className="text-2xl font-bold mb-2">NomNomination Closed</h1>
+        <p className="text-brand-muted mb-4">This NomNomination is now closed.</p>
+        <a href="/app" className="text-brand-orange hover:underline">← Back to home</a>
       </main>
     );
   }
@@ -192,19 +231,7 @@ export default function ResultPage() {
 
   return (
     <>
-      {/* Confetti canvas — fixed, full viewport, non-interactive */}
-      <canvas
-        ref={canvasRef}
-        style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          width: '100vw',
-          height: '100vh',
-          pointerEvents: 'none',
-          zIndex: 9999,
-        }}
-      />
+      <canvas ref={canvasRef} className="fixed inset-0 w-full h-full pointer-events-none z-[9999]" />
 
       <div>
         {isCreator && session && (
@@ -215,117 +242,93 @@ export default function ResultPage() {
             closing={closing}
           />
         )}
-        <main style={{ padding: '2rem', maxWidth: '540px' }}>
+        <main className="max-w-xl mx-auto px-6 py-8">
+          {/* Coin flip notice — rendered by U10 when tieBreakMethod is set */}
+          {session.tieBreakMethod === 'coinFlip' && (
+            <p className="text-sm italic text-brand-muted text-center mb-4">
+              🪙 This was too close to call — a coin flip decided it!
+            </p>
+          )}
+
           {/* Winner box */}
           {winner && (
-            <div
-              style={{
-                background: '#fff7ed',
-                border: '2px solid #f97316',
-                borderRadius: '12px',
-                padding: '1.5rem',
-                marginBottom: '2rem',
-                textAlign: 'center',
-              }}
-            >
-              <p
-                style={{
-                  margin: '0 0 0.25rem',
-                  fontSize: '0.85rem',
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.08em',
-                  color: '#9a3412',
-                }}
-              >
+            <div className="bg-brand-warm border-2 border-brand-orange rounded-2xl p-6 mb-4 text-center">
+              <p className="text-xs font-bold uppercase tracking-widest text-orange-900 mb-1">
                 🏆 Winner!
               </p>
-              <p style={{ margin: '0 0 0.25rem', fontSize: '3rem', lineHeight: 1 }}>
-                {winner.emoji ?? '🍽️'}
-              </p>
-              <p
-                style={{
-                  margin: 0,
-                  fontSize: '1.75rem',
-                  fontWeight: 700,
-                  color: '#c2410c',
-                }}
-              >
-                {winner.name}
-              </p>
-              <p style={{ margin: '0.5rem 0 0', fontSize: '0.9rem', color: '#9a3412' }}>
+              <p className="text-5xl leading-none mb-2">{winner.emoji ?? '🍽️'}</p>
+              <p className="text-3xl font-bold text-orange-700">{winner.name}</p>
+              <p className="text-sm text-orange-900 mt-2">
                 {(winner.score * 100).toFixed(1)}% AHP score
               </p>
             </div>
           )}
 
-          {/* Ranked list */}
-          <h2 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '1rem' }}>
-            Full rankings
-          </h2>
+          {/* Save winner prompt — only for creator signed in with Google */}
+          {isCreator && winner && !winnerDismissed && !winnerSaved && !winnerAlreadyExists && (
+            <div className="bg-white border border-brand-border rounded-xl px-4 py-3 mb-8 flex items-center justify-between gap-3">
+              <p className="text-sm text-gray-700">
+                Add <span className="font-semibold">{winner.name}</span> to your restaurant list?
+              </p>
+              <div className="flex gap-2 flex-shrink-0">
+                <button
+                  onClick={() => setWinnerDismissed(true)}
+                  className="text-xs px-3 py-1.5 rounded-lg border border-brand-border text-brand-muted cursor-pointer hover:bg-gray-50"
+                >
+                  Skip
+                </button>
+                <button
+                  onClick={handleSaveWinner}
+                  className="text-xs px-3 py-1.5 rounded-lg bg-brand-orange text-white font-semibold cursor-pointer hover:bg-orange-600"
+                >
+                  Save ✓
+                </button>
+              </div>
+            </div>
+          )}
+          {isCreator && winner && winnerSaved && (
+            <p className="text-sm text-green-600 text-center mb-8">✓ Saved to your restaurant list!</p>
+          )}
+          {isCreator && winner && winnerAlreadyExists && (
+            <p className="text-sm text-brand-muted text-center mb-8">Already in your restaurant list.</p>
+          )}
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginBottom: '2rem' }}>
+          {/* Ranked list */}
+          <h2 className="text-base font-semibold mb-4">Full rankings</h2>
+
+          <div className="flex flex-col gap-3 mb-6">
             {result.map((option, i) => {
               const barWidth = maxScore > 0 ? (option.score / maxScore) * 100 : 0;
+              const isWinner = i === 0;
               return (
                 <div
                   key={option.id}
-                  style={{
-                    padding: '0.75rem 1rem',
-                    background: i === 0 ? '#fff7ed' : '#f9fafb',
-                    border: `1px solid ${i === 0 ? '#fed7aa' : '#e5e7eb'}`,
-                    borderRadius: '8px',
-                  }}
+                  className={`p-3 rounded-xl border ${
+                    isWinner
+                      ? 'bg-brand-warm border-orange-200'
+                      : 'bg-gray-50 border-brand-border'
+                  }`}
                 >
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.75rem',
-                      marginBottom: '0.5rem',
-                    }}
-                  >
+                  <div className="flex items-center gap-3 mb-2">
                     <span
-                      style={{
-                        width: '1.5rem',
-                        height: '1.5rem',
-                        borderRadius: '50%',
-                        background: i === 0 ? '#eab308' : '#e5e7eb',
-                        color: i === 0 ? '#fff' : '#374151',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        flexShrink: 0,
-                      }}
+                      className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center flex-shrink-0 ${
+                        isWinner ? 'bg-yellow-400 text-white' : 'bg-gray-200 text-gray-700'
+                      }`}
                     >
                       {i + 1}
                     </span>
-                    <span style={{ fontSize: '1.2rem' }}>{option.emoji ?? '🍽️'}</span>
-                    <span style={{ fontWeight: i === 0 ? 700 : 400, flex: 1 }}>
+                    <RestaurantLogo name={option.name} emoji={option.emoji} size="sm" />
+                    <span className={`flex-1 ${isWinner ? 'font-bold' : 'font-normal'}`}>
                       {option.name}
                     </span>
-                    <span style={{ fontSize: '0.85rem', color: '#6b7280', flexShrink: 0 }}>
+                    <span className="text-sm text-brand-muted flex-shrink-0">
                       {(option.score * 100).toFixed(1)}%
                     </span>
                   </div>
-                  {/* Score bar */}
-                  <div
-                    style={{
-                      height: '6px',
-                      background: '#e5e7eb',
-                      borderRadius: '999px',
-                      overflow: 'hidden',
-                    }}
-                  >
+                  <div className="h-1.5 bg-brand-border rounded-full overflow-hidden">
                     <div
-                      style={{
-                        height: '100%',
-                        width: `${barWidth}%`,
-                        background: i === 0 ? '#f97316' : '#9ca3af',
-                        borderRadius: '999px',
-                      }}
+                      className={`h-full rounded-full ${isWinner ? 'bg-brand-orange' : 'bg-gray-400'}`}
+                      style={{ width: `${barWidth}%` }}
                     />
                   </div>
                 </div>
@@ -333,6 +336,12 @@ export default function ResultPage() {
             })}
           </div>
 
+          {/* Voter count */}
+          {session.voterCount !== undefined && (
+            <p className="text-sm text-brand-muted text-center mt-2">
+              {session.voterCount} voter{session.voterCount === 1 ? '' : 's'} participated
+            </p>
+          )}
         </main>
       </div>
     </>

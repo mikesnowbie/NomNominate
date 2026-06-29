@@ -5,9 +5,13 @@ import { useRouter, useParams } from 'next/navigation';
 import {
   onSnapshot,
   doc,
+  getDoc,
   collection,
   query,
   orderBy,
+  updateDoc,
+  arrayUnion,
+  Timestamp,
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import QRCode from 'qrcode';
@@ -19,6 +23,13 @@ import type { BallotOption } from '@/lib/types';
 // Types
 // ---------------------------------------------------------------------------
 
+interface ResultOption {
+  id: string;
+  name: string;
+  emoji?: string;
+  score: number;
+}
+
 interface SessionDoc {
   creatorUid: string;
   status: 'nominating' | 'voting' | 'results' | 'closed';
@@ -26,6 +37,7 @@ interface SessionDoc {
   ballotConfirmPending: boolean;
   proposedBallot?: BallotOption[];
   ballot: BallotOption[] | null;
+  result?: ResultOption[];
 }
 
 interface ParticipantDoc {
@@ -36,7 +48,7 @@ interface ParticipantDoc {
 }
 
 // ---------------------------------------------------------------------------
-// Cloud Function callers
+// Cloud Function caller
 // ---------------------------------------------------------------------------
 
 async function callConfirmBallot(sessionId: string, ballot: BallotOption[]): Promise<void> {
@@ -66,13 +78,17 @@ export default function LobbyPage() {
   const [confirming, setConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
 
+  // Save-winner state
+  const [winnerDismissed, setWinnerDismissed] = useState(false);
+  const [winnerSaved, setWinnerSaved] = useState(false);
+  const [winnerAlreadyExists, setWinnerAlreadyExists] = useState(false);
+
   const shareUrl =
     typeof window !== 'undefined'
       ? `${window.location.origin}/s/${sessionId}`
       : `/s/${sessionId}`;
   const qrUrl = `https://nomnominate-prod.web.app/s/${sessionId}`;
 
-  // Initialise checkedIds whenever proposedBallot arrives
   const prevProposedRef = useRef<BallotOption[] | undefined>(undefined);
   useEffect(() => {
     if (session?.proposedBallot && session.proposedBallot !== prevProposedRef.current) {
@@ -81,21 +97,16 @@ export default function LobbyPage() {
     }
   }, [session?.proposedBallot]);
 
-  // Generate QR code
   useEffect(() => {
     QRCode.toDataURL(qrUrl, { width: 200, margin: 1 })
       .then(setQrDataUrl)
       .catch(console.error);
   }, [qrUrl]);
 
-  // Auth guard
   useEffect(() => {
-    if (!authLoading && !user) {
-      router.replace('/app');
-    }
+    if (!authLoading && !user) router.replace('/app');
   }, [authLoading, user, router]);
 
-  // Realtime session listener
   useEffect(() => {
     if (!sessionId) return;
     const db = getClientDb();
@@ -104,21 +115,16 @@ export default function LobbyPage() {
         router.replace('/app');
         return;
       }
-      const data = snap.data() as SessionDoc;
-      setSession(data);
+      setSession(snap.data() as SessionDoc);
       setSessionLoading(false);
     });
     return unsub;
   }, [sessionId, router]);
 
-  // Redirect non-owners once session loads
   useEffect(() => {
-    if (session && user && session.creatorUid !== user.uid) {
-      router.replace('/app');
-    }
+    if (session && user && session.creatorUid !== user.uid) router.replace('/app');
   }, [session, user, router]);
 
-  // Realtime participants roster
   useEffect(() => {
     if (!sessionId) return;
     const db = getClientDb();
@@ -133,6 +139,26 @@ export default function LobbyPage() {
     });
     return unsub;
   }, [sessionId]);
+
+  // Check if winner is already in standardOptions when results arrive
+  useEffect(() => {
+    if (session?.status !== 'results' || !user || !session.result?.[0]) return;
+    const winner = session.result[0];
+    const db = getClientDb();
+    getDoc(doc(db, 'users', user.uid))
+      .then((snap) => {
+        const opts: { name: string }[] = snap.data()?.standardOptions ?? [];
+        const exists = opts.some(
+          (o) => o.name.toLowerCase() === winner.name.toLowerCase()
+        );
+        setWinnerAlreadyExists(exists);
+      })
+      .catch(() => {});
+  }, [session?.status, session?.result, user]);
+
+  // ---------------------------------------------------------------------------
+  // Handlers
+  // ---------------------------------------------------------------------------
 
   async function handleCopyLink() {
     try {
@@ -152,11 +178,8 @@ export default function LobbyPage() {
   function toggleBallotItem(id: string) {
     setCheckedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
   }
@@ -180,14 +203,30 @@ export default function LobbyPage() {
     }
   }
 
+  async function handleSaveWinner() {
+    if (!user || !session?.result?.[0]) return;
+    const winner = session.result[0];
+    const db = getClientDb();
+    const newOption = {
+      id: crypto.randomUUID(),
+      name: winner.name,
+      ...(winner.emoji ? { emoji: winner.emoji } : {}),
+      addedAt: Timestamp.now(),
+    };
+    await updateDoc(doc(db, 'users', user.uid), {
+      standardOptions: arrayUnion(newOption),
+    });
+    setWinnerSaved(true);
+  }
+
   // ---------------------------------------------------------------------------
   // Render
   // ---------------------------------------------------------------------------
 
   if (authLoading || sessionLoading) {
     return (
-      <main style={{ padding: '2rem' }}>
-        <p>Loading…</p>
+      <main className="p-8">
+        <p className="text-brand-muted">Loading…</p>
       </main>
     );
   }
@@ -205,9 +244,9 @@ export default function LobbyPage() {
   // ---------------------------------------------------------------------------
   if (session.status === 'closed') {
     return (
-      <main style={{ padding: '2rem', maxWidth: '600px' }}>
-        <p style={{ color: '#555' }}>This NomNomination is closed.</p>
-        <a href="/app" style={{ color: '#f97316' }}>← Back to home</a>
+      <main className="max-w-2xl mx-auto px-6 py-8">
+        <p className="text-brand-muted mb-4">This NomNomination is closed.</p>
+        <a href="/app" className="text-brand-orange hover:underline">← Back to home</a>
       </main>
     );
   }
@@ -216,21 +255,45 @@ export default function LobbyPage() {
   // Results
   // ---------------------------------------------------------------------------
   if (session.status === 'results') {
+    const winner = session.result?.[0];
+    const showSavePrompt =
+      winner && !winnerDismissed && !winnerSaved && !winnerAlreadyExists;
+
     return (
-      <main style={{ padding: '2rem', maxWidth: '600px' }}>
-        <h1 style={{ marginBottom: '0.5rem' }}>Results are in! 🎉</h1>
+      <main className="max-w-2xl mx-auto px-6 py-8">
+        <h1 className="text-2xl font-bold mb-4">Results are in! 🎉</h1>
+
+        {showSavePrompt && (
+          <div className="mb-6 p-4 bg-brand-warm border border-orange-200 rounded-xl">
+            <p className="font-semibold mb-3">
+              🌟 {winner.emoji} {winner.name} won! Add it to your restaurant list?
+            </p>
+            <div className="flex gap-3">
+              <button
+                onClick={handleSaveWinner}
+                className="px-4 py-2 rounded-lg bg-brand-orange text-white font-semibold text-sm cursor-pointer hover:bg-orange-600"
+              >
+                Yes, save it
+              </button>
+              <button
+                onClick={() => setWinnerDismissed(true)}
+                className="px-4 py-2 rounded-lg border border-brand-border bg-white text-sm cursor-pointer hover:bg-gray-50"
+              >
+                Skip
+              </button>
+            </div>
+          </div>
+        )}
+
+        {winnerSaved && winner && (
+          <p className="text-sm text-green-600 mb-4">
+            ✓ {winner.name} added to your restaurants!
+          </p>
+        )}
+
         <button
           onClick={() => router.push(`/s/${sessionId}/result`)}
-          style={{
-            padding: '0.75rem 1.5rem',
-            fontSize: '1rem',
-            borderRadius: '6px',
-            border: 'none',
-            background: '#f97316',
-            color: '#fff',
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
+          className="py-3 px-6 rounded-xl bg-brand-orange text-white font-bold cursor-pointer hover:bg-orange-600 transition-colors"
         >
           See results →
         </button>
@@ -244,42 +307,18 @@ export default function LobbyPage() {
   if (session.status === 'voting') {
     const progressPct = totalCount > 0 ? (votedCount / totalCount) * 100 : 0;
     return (
-      <main style={{ padding: '2rem', maxWidth: '600px' }}>
-        <h1 style={{ marginBottom: '0.5rem' }}>Voting is open!</h1>
-        <p style={{ color: '#555', marginBottom: '1.5rem' }}>
-          {votedCount} of {totalCount} voted
-        </p>
-        <div
-          style={{
-            height: '10px',
-            background: '#e5e7eb',
-            borderRadius: '999px',
-            overflow: 'hidden',
-            marginBottom: '1.5rem',
-          }}
-        >
+      <main className="max-w-2xl mx-auto px-6 py-8">
+        <h1 className="text-2xl font-bold mb-2">Voting is open!</h1>
+        <p className="text-brand-muted mb-4">{votedCount} of {totalCount} voted</p>
+        <div className="h-2.5 bg-brand-border rounded-full overflow-hidden mb-6">
           <div
-            style={{
-              height: '100%',
-              width: `${progressPct}%`,
-              background: '#3b82f6',
-              borderRadius: '999px',
-              transition: 'width 0.4s ease',
-            }}
+            className="h-full bg-blue-500 rounded-full transition-[width] duration-400"
+            style={{ width: `${progressPct}%` }}
           />
         </div>
         <button
           onClick={() => router.push(`/s/${sessionId}/vote`)}
-          style={{
-            padding: '0.75rem 1.5rem',
-            fontSize: '1rem',
-            borderRadius: '6px',
-            border: 'none',
-            background: '#3b82f6',
-            color: '#fff',
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
+          className="py-3 px-6 rounded-xl bg-blue-500 text-white font-bold cursor-pointer hover:bg-blue-600 transition-colors"
         >
           Go vote →
         </button>
@@ -292,60 +331,42 @@ export default function LobbyPage() {
   // ---------------------------------------------------------------------------
   if (session.status === 'nominating' && session.ballotConfirmPending && session.proposedBallot) {
     return (
-      <main style={{ padding: '2rem', maxWidth: '600px' }}>
-        <h1 style={{ marginBottom: '0.5rem' }}>Curate the ballot</h1>
-        <p style={{ color: '#555', marginBottom: '1.5rem' }}>
+      <main className="max-w-2xl mx-auto px-6 py-8">
+        <h1 className="text-2xl font-bold mb-2">Curate the ballot</h1>
+        <p className="text-brand-muted mb-6">
           Too many nominations! Pick up to {ballotCap} options to vote on.
         </p>
 
-        <section
-          style={{
-            marginBottom: '2rem',
-            padding: '1.25rem',
-            background: '#fffbeb',
-            border: '1px solid #fde68a',
-            borderRadius: '8px',
-          }}
-        >
-          <h2 style={{ fontSize: '1rem', margin: '0 0 0.5rem' }}>🧑‍🍳 Confirm the ballot</h2>
-          <p style={{ fontSize: '0.9rem', color: '#6b7280', margin: '0 0 1rem' }}>
+        <section className="mb-8 p-5 bg-yellow-50 border border-yellow-200 rounded-xl">
+          <h2 className="text-base font-semibold mb-1">🧑‍🍳 Confirm the ballot</h2>
+          <p className="text-sm text-brand-muted mb-4">
             Pick up to {ballotCap} restaurants to vote on.{' '}
             <strong>{checkedCount}</strong> selected.
           </p>
 
-          <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+          <ul className="list-none m-0 p-0">
             {session.proposedBallot.map((option) => {
               const checked = checkedIds.has(option.id);
               return (
                 <li
                   key={option.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.75rem',
-                    padding: '0.5rem 0',
-                    borderBottom: '1px solid #fde68a',
-                  }}
+                  className="flex items-center gap-3 py-2 border-b border-yellow-200"
                 >
                   <input
                     type="checkbox"
                     id={`ballot-${option.id}`}
                     checked={checked}
                     onChange={() => toggleBallotItem(option.id)}
-                    style={{ width: '1rem', height: '1rem', cursor: 'pointer', flexShrink: 0 }}
+                    className="w-4 h-4 cursor-pointer flex-shrink-0 accent-orange-500"
                   />
                   <label
                     htmlFor={`ballot-${option.id}`}
-                    style={{
-                      flex: 1,
-                      cursor: 'pointer',
-                      fontSize: '0.95rem',
-                      color: checked ? '#111827' : '#9ca3af',
-                      textDecoration: checked ? 'none' : 'line-through',
-                    }}
+                    className={`flex-1 cursor-pointer text-sm ${
+                      checked ? 'text-gray-900' : 'text-gray-400 line-through'
+                    }`}
                   >
                     {option.emoji ? `${option.emoji} ` : ''}{option.name}
-                    <span style={{ marginLeft: '0.5rem', fontSize: '0.8rem', color: '#9ca3af' }}>
+                    <span className="ml-2 text-xs text-gray-400">
                       ({option.nominationCount} {option.nominationCount === 1 ? 'nomination' : 'nominations'})
                     </span>
                   </label>
@@ -355,26 +376,18 @@ export default function LobbyPage() {
           </ul>
 
           {confirmError && (
-            <p style={{ color: '#dc2626', fontSize: '0.85rem', margin: '0.75rem 0 0' }}>
-              {confirmError}
-            </p>
+            <p className="text-red-600 text-sm mt-3">{confirmError}</p>
           )}
 
           <button
             onClick={handleConfirmBallot}
             disabled={confirming || checkedCount < 2}
             title={checkedCount < 2 ? 'Select at least 2 options' : ''}
-            style={{
-              marginTop: '1rem',
-              padding: '0.75rem 1.5rem',
-              fontSize: '1rem',
-              cursor: confirming || checkedCount < 2 ? 'not-allowed' : 'pointer',
-              borderRadius: '6px',
-              border: 'none',
-              background: confirming || checkedCount < 2 ? '#9ca3af' : '#f59e0b',
-              color: '#fff',
-              fontWeight: 600,
-            }}
+            className={`mt-4 py-3 px-6 rounded-xl font-bold text-white transition-colors ${
+              confirming || checkedCount < 2
+                ? 'bg-gray-400 cursor-not-allowed'
+                : 'bg-yellow-500 hover:bg-yellow-600 cursor-pointer'
+            }`}
           >
             {confirming ? 'Opening voting…' : 'Confirm ballot →'}
           </button>
@@ -387,50 +400,32 @@ export default function LobbyPage() {
   // Nominating — main lobby
   // ---------------------------------------------------------------------------
   return (
-    <main style={{ padding: '2rem', maxWidth: '600px' }}>
-      <h1 style={{ marginBottom: '0.25rem' }}>Your NomNomination is live!</h1>
-      <p style={{ color: '#555', marginBottom: '2rem' }}>
+    <main className="max-w-2xl mx-auto px-6 py-8">
+      <h1 className="text-2xl font-bold mb-1">Your NomNomination is live!</h1>
+      <p className="text-brand-muted mb-6">
         Share this link with your group, then nominate together.
       </p>
 
       {/* QR + share link */}
-      <section style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', alignItems: 'flex-start', marginBottom: '2rem' }}>
+      <section className="flex gap-6 flex-wrap items-start mb-8">
         {qrDataUrl && (
+          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={qrDataUrl}
             alt="QR code to join session"
             width={160}
             height={160}
-            style={{ borderRadius: '8px', border: '1px solid #e5e7eb', flexShrink: 0 }}
+            className="rounded-lg border border-brand-border flex-shrink-0"
           />
         )}
-        <div style={{ flex: 1, minWidth: '180px' }}>
-          <p style={{ fontSize: '0.85rem', color: '#6b7280', margin: '0 0 0.5rem' }}>
-            Share this link:
-          </p>
-          <code
-            style={{
-              display: 'block',
-              padding: '0.5rem',
-              background: '#f3f4f6',
-              borderRadius: '4px',
-              fontSize: '0.8rem',
-              wordBreak: 'break-all',
-              marginBottom: '0.75rem',
-            }}
-          >
+        <div className="flex-1 min-w-44">
+          <p className="text-sm text-brand-muted mb-2">Share this link:</p>
+          <code className="block p-2 bg-gray-100 rounded text-xs break-all mb-3">
             {shareUrl}
           </code>
           <button
             onClick={handleCopyLink}
-            style={{
-              padding: '0.5rem 1rem',
-              fontSize: '0.9rem',
-              cursor: 'pointer',
-              borderRadius: '6px',
-              border: '1px solid #d1d5db',
-              background: '#fff',
-            }}
+            className="py-2 px-4 rounded-lg border border-brand-border bg-white text-sm cursor-pointer hover:bg-gray-50"
           >
             {copyMsg}
           </button>
@@ -438,56 +433,30 @@ export default function LobbyPage() {
       </section>
 
       {/* Who's joined */}
-      <section style={{ marginBottom: '2rem' }}>
-        <h2 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '0.5rem' }}>
-          Who&rsquo;s joined
-        </h2>
-        <p style={{ fontSize: '0.85rem', color: '#6b7280', marginBottom: '0.75rem' }}>
-          {submittedCount} of {totalCount} nominated
-        </p>
+      <section className="mb-8">
+        <h2 className="text-base font-semibold mb-1">Who&rsquo;s joined</h2>
+        <p className="text-sm text-brand-muted mb-3">{submittedCount} of {totalCount} nominated</p>
 
         {nudgeMsg && (
-          <p style={{ padding: '0.5rem 0.75rem', background: '#fef9c3', borderRadius: '6px', marginBottom: '0.75rem', fontSize: '0.9rem' }}>
-            {nudgeMsg}
-          </p>
+          <p className="p-3 bg-yellow-50 rounded-lg mb-3 text-sm">{nudgeMsg}</p>
         )}
 
         {participants.length === 0 ? (
-          <p style={{ color: '#9ca3af', fontSize: '0.9rem' }}>
-            No one has joined yet. Share the link above!
-          </p>
+          <p className="text-gray-400 text-sm">No one has joined yet. Share the link above!</p>
         ) : (
-          <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <ul className="flex flex-col gap-2 list-none p-0 m-0">
             {participants.map((p) => (
               <li
                 key={p.uid}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '0.5rem 0.75rem',
-                  background: '#f9fafb',
-                  borderRadius: '6px',
-                  border: '1px solid #e5e7eb',
-                }}
+                className="flex items-center justify-between px-3 py-2 bg-gray-50 rounded-lg border border-brand-border"
               >
-                <span>
-                  {p.nominationsSubmitted ? '✓ ' : ''}
-                  <span style={{ fontWeight: p.nominationsSubmitted ? 600 : 400 }}>
-                    {p.nickname}
-                  </span>
+                <span className={p.nominationsSubmitted ? 'font-semibold' : 'font-normal'}>
+                  {p.nominationsSubmitted ? '✓ ' : ''}{p.nickname}
                 </span>
                 {!p.nominationsSubmitted && (
                   <button
                     onClick={() => handleNudge(p.nickname)}
-                    style={{
-                      padding: '0.25rem 0.6rem',
-                      fontSize: '0.8rem',
-                      cursor: 'pointer',
-                      borderRadius: '4px',
-                      border: '1px solid #d1d5db',
-                      background: '#fff',
-                    }}
+                    className="text-xs px-2 py-1 rounded border border-brand-border bg-white cursor-pointer hover:bg-gray-100"
                   >
                     Nudge
                   </button>
@@ -501,22 +470,11 @@ export default function LobbyPage() {
       {/* CTA */}
       <button
         onClick={() => router.push(`/s/${sessionId}/nominate`)}
-        style={{
-          padding: '0.75rem 1.5rem',
-          fontSize: '1rem',
-          borderRadius: '6px',
-          border: 'none',
-          background: '#f97316',
-          color: '#fff',
-          fontWeight: 600,
-          cursor: 'pointer',
-          marginBottom: '0.75rem',
-          display: 'block',
-        }}
+        className="block w-full max-w-xs py-3 px-6 rounded-xl bg-brand-orange text-white font-bold cursor-pointer hover:bg-orange-600 transition-colors mb-2"
       >
         I&rsquo;m ready — start nominating →
       </button>
-      <p style={{ fontSize: '0.8rem', color: '#9ca3af', marginTop: '0.25rem' }}>
+      <p className="text-xs text-gray-400 mt-1">
         You can also nudge and monitor from this page while everyone nominates.
       </p>
     </main>

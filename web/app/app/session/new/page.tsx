@@ -22,11 +22,9 @@ export default function NewSessionPage() {
     setCreating(true);
     setError(null);
     try {
-      const nickname =
-        user.displayName?.trim() || user.email?.split('@')[0] || 'Host';
+      const nickname = user.displayName?.trim() || user.email?.split('@')[0] || 'Host';
       const sessionId = await createSession(user.uid, nickname);
 
-      // Save join info to localStorage so the creator can rejoin like a participant
       localStorage.setItem(
         `nomnominate_session_${sessionId}`,
         JSON.stringify({ sessionId, participantId: user.uid, nickname })
@@ -42,36 +40,30 @@ export default function NewSessionPage() {
 
   if (loading || !user) {
     return (
-      <main style={{ padding: '2rem' }}>
-        <p>Loading…</p>
+      <main className="p-8">
+        <p className="text-brand-muted">Loading…</p>
       </main>
     );
   }
 
   return (
-    <main style={{ padding: '2rem', maxWidth: '480px' }}>
-      <h1 style={{ marginBottom: '0.5rem' }}>Start a new NomNomination</h1>
-      <p style={{ color: '#555', marginBottom: '1.5rem' }}>
+    <main className="max-w-lg mx-auto px-6 py-8">
+      <h1 className="text-2xl font-bold mb-2">Start a new NomNomination</h1>
+      <p className="text-brand-muted mb-6">
         Create a NomNomination and share the link with your group so they can nominate
         their favourite spots.
       </p>
 
-      {error && (
-        <p style={{ color: '#c00', marginBottom: '1rem' }}>{error}</p>
-      )}
+      {error && <p className="text-red-600 mb-4 text-sm">{error}</p>}
 
       <button
         onClick={handleCreate}
         disabled={creating}
-        style={{
-          padding: '0.75rem 1.5rem',
-          fontSize: '1rem',
-          cursor: creating ? 'not-allowed' : 'pointer',
-          borderRadius: '6px',
-          border: 'none',
-          background: creating ? '#ccc' : '#f97316',
-          color: '#fff',
-        }}
+        className={`py-3 px-6 rounded-xl font-bold text-white transition-colors ${
+          creating
+            ? 'bg-gray-300 cursor-not-allowed'
+            : 'bg-brand-orange hover:bg-orange-600 cursor-pointer'
+        }`}
       >
         {creating ? 'Creating…' : 'Create NomNomination'}
       </button>
