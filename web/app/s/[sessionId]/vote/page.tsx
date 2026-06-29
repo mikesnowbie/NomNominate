@@ -344,7 +344,7 @@ export default function VotePage() {
             </div>
             <div className="h-2.5 bg-brand-border rounded-full overflow-hidden">
               <div
-                className="h-full bg-brand-orange rounded-full transition-[width] duration-400"
+                className="h-full bg-brand-orange rounded-full transition-[width] duration-[400ms]"
                 style={{ width: `${progressPct}%` }}
               />
             </div>
@@ -403,7 +403,7 @@ export default function VotePage() {
         {pairs.length > 0 && (
           <div className="flex gap-1.5 flex-wrap mb-6">
             {pairs.map((pair) => {
-              const answered = (sliders[pair.key] ?? 0) !== 0;
+              const answered = sliders[pair.key] !== undefined;
               return (
                 <div
                   key={pair.key}
