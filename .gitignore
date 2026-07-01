@@ -42,4 +42,7 @@ Thumbs.db
 *.swp
 
 # Compound Engineering local config
-.compound-engineering/*.local.yaml
+.compound-engineering/
+
+# TypeScript build cache
+web/tsconfig.tsbuildinfo
