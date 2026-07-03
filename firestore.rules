@@ -18,12 +18,13 @@ service cloud.firestore {
       allow create: if request.auth != null
                     && request.resource.data.creatorUid == request.auth.uid;
 
-      // Only the creator may update session-level fields.
-      // result, ballot, proposedBallot, and phaseChangedAt can also be written
-      // by Cloud Functions (admin SDK bypasses these rules entirely).
-      // The client-facing update rule limits creators to status/config/etc.
-      // We allow creators to write all fields they need (status, ballot-confirm,
-      // close, etc.) — Cloud Functions bypass this check anyway for tabulation.
+      // Only the creator may update session-level fields. This is the trust
+      // model for client-side orchestration: ballot narrowing, ballot
+      // confirmation, and results tabulation all run in the creator's browser
+      // and write ballot/proposedBallot/result/status/phaseChangedAt here.
+      // A creator can only tamper with their own session's outcome — accepted
+      // for a family/friends decision toy. Field-level update restrictions
+      // are deferred hardening (see design/07-decisions-log.md).
       allow update: if request.auth != null
                     && resource.data.creatorUid == request.auth.uid;
 
@@ -49,8 +50,8 @@ service cloud.firestore {
 
       // ── ballots ────────────────────────────────────────────────────────────
       // Individual ballots are private: a voter may read/write only their own.
-      // The creator may read all ballots (for UI progress counts, if needed).
-      // Cloud Functions read all ballots for tabulation regardless of these rules.
+      // The creator may read all ballots — client-side tabulation in the
+      // creator's browser aggregates them when voting closes.
       match /ballots/{pid} {
         allow read: if request.auth != null
                     && (request.auth.uid == pid
