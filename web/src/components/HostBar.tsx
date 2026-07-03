@@ -1,5 +1,3 @@
-'use client';
-
 interface HostBarProps {
   sessionId: string;
   phase: 'nominating' | 'voting' | 'results';
