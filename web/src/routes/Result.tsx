@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
 import { getClientDb } from '@/lib/firebase';
+import { getStoredSession, type StoredSession } from '@/lib/storage';
 import HostBar from '@/components/HostBar';
 import RestaurantLogo from '@/components/RestaurantLogo';
 
@@ -23,12 +24,6 @@ interface SessionData {
   creatorUid: string;
   voterCount?: number;
   tieBreakMethod?: string;
-}
-
-interface StoredSession {
-  sessionId: string;
-  participantId: string;
-  nickname: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -110,15 +105,7 @@ export default function Result() {
   const confettiFiredRef = useRef(false);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(`nomnominate_session_${sessionId}`);
-      if (raw) {
-        const parsed: StoredSession = JSON.parse(raw);
-        if (parsed.sessionId === sessionId) setStoredSession(parsed);
-      }
-    } catch {
-      // ignore
-    }
+    setStoredSession(getStoredSession(sessionId));
   }, [sessionId]);
 
   useEffect(() => {

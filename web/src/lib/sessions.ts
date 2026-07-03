@@ -12,6 +12,7 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import { getClientDb } from '@/lib/firebase';
+import type { StandardOption } from '@/lib/types';
 
 // ---------------------------------------------------------------------------
 // Path helpers
@@ -38,13 +39,6 @@ export function generateSessionId(): string {
 // ---------------------------------------------------------------------------
 // Types (subset of data model needed here)
 // ---------------------------------------------------------------------------
-
-interface StandardOption {
-  id: string;
-  name: string;
-  emoji?: string;
-  addedAt: unknown; // Firestore Timestamp or null
-}
 
 interface UserDoc {
   standardOptions?: StandardOption[];

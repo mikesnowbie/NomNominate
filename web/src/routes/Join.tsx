@@ -16,18 +16,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { getClientAuth, getClientDb } from '@/lib/firebase';
-
-const STORAGE_KEY_PREFIX = 'nomnominate_session_';
-
-function storageKey(sessionId: string) {
-  return `${STORAGE_KEY_PREFIX}${sessionId}`;
-}
-
-interface StoredSession {
-  sessionId: string;
-  participantId: string;
-  nickname: string;
-}
+import { getStoredSession, setStoredSession } from '@/lib/storage';
 
 export default function Join() {
   const params = useParams<{ sessionId: string }>();
@@ -62,17 +51,9 @@ export default function Join() {
   // 2. Once auth is ready, check localStorage for a prior join
   useEffect(() => {
     if (!authReady || !authUser) return;
-    try {
-      const stored = localStorage.getItem(storageKey(sessionId));
-      if (stored) {
-        const parsed: StoredSession = JSON.parse(stored);
-        if (parsed.sessionId === sessionId && parsed.participantId === authUser.uid) {
-          navigate(`/s/${sessionId}/nominate`, { replace: true });
-          return;
-        }
-      }
-    } catch {
-      // Ignore parse errors
+    const stored = getStoredSession(sessionId);
+    if (stored && stored.participantId === authUser.uid) {
+      navigate(`/s/${sessionId}/nominate`, { replace: true });
     }
   }, [authReady, authUser, sessionId, navigate]);
 
@@ -144,12 +125,11 @@ export default function Join() {
         }
       );
 
-      const stored: StoredSession = {
+      setStoredSession({
         sessionId,
         participantId: authUser.uid,
         nickname: trimmed,
-      };
-      localStorage.setItem(storageKey(sessionId), JSON.stringify(stored));
+      });
 
       // Late joiner during voting goes straight to the vote page
       if (sessionStatus === 'voting') {
