@@ -9,7 +9,8 @@ import {
 import { getClientDb } from '@/lib/firebase';
 import { narrowBallot } from '@/lib/orchestration';
 import { submitNominations, type NominationInput } from '@/lib/nominations';
-import { useHeartbeat } from '@/lib/hooks/useHeartbeat';
+import { useHeartbeat, isAway } from '@/lib/hooks/useHeartbeat';
+import { getStoredSession, clearStoredSession, type StoredSession } from '@/lib/storage';
 import HostBar from '@/components/HostBar';
 
 // ---------------------------------------------------------------------------
@@ -35,17 +36,10 @@ interface ParticipantData {
   lastSeen?: { toMillis: () => number };
 }
 
-interface StoredSession {
-  sessionId: string;
-  participantId: string;
-  nickname: string;
-}
-
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
-const STORAGE_KEY_PREFIX = 'nomnominate_session_';
 const MAX_FREE_TEXT = 3;
 
 // ---------------------------------------------------------------------------
@@ -70,6 +64,7 @@ export default function Nominate() {
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const [advancing, setAdvancing] = useState(false);
+  const [advanceError, setAdvanceError] = useState<string | null>(null);
   const [nudged, setNudged] = useState<Record<string, boolean>>({});
 
   const redirectedRef = useRef(false);
@@ -78,22 +73,12 @@ export default function Nominate() {
   // 1. Restore from localStorage
   // ---------------------------------------------------------------------------
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(`${STORAGE_KEY_PREFIX}${sessionId}`);
-      if (!raw) {
-        navigate(`/s/${sessionId}`, { replace: true });
-        return;
-      }
-      const parsed: StoredSession = JSON.parse(raw);
-      if (parsed.sessionId !== sessionId || !parsed.participantId) {
-        navigate(`/s/${sessionId}`, { replace: true });
-        return;
-      }
-      setStoredSession(parsed);
-    } catch {
+    const stored = getStoredSession(sessionId);
+    if (!stored) {
       navigate(`/s/${sessionId}`, { replace: true });
       return;
     }
+    setStoredSession(stored);
     setInitDone(true);
   }, [sessionId, navigate]);
 
@@ -106,7 +91,7 @@ export default function Nominate() {
     getDoc(doc(db, 'sessions', sessionId, 'participants', storedSession.participantId))
       .then((snap) => {
         if (!snap.exists()) {
-          localStorage.removeItem(`${STORAGE_KEY_PREFIX}${sessionId}`);
+          clearStoredSession(sessionId);
           navigate(`/s/${sessionId}`, { replace: true });
         }
       })
@@ -236,10 +221,12 @@ export default function Nominate() {
   async function handleAdvanceToVoting() {
     if (advancing) return;
     setAdvancing(true);
+    setAdvanceError(null);
     try {
       await narrowBallot(sessionId);
     } catch (err) {
       console.error('Failed to advance to voting', err);
+      setAdvanceError('Could not start voting. Please try again.');
     } finally {
       setAdvancing(false);
     }
@@ -293,6 +280,9 @@ export default function Nominate() {
             advancing={advancing}
           />
         )}
+        {advanceError && (
+          <p className="text-center text-sm text-red-600 py-2">{advanceError}</p>
+        )}
         <main className="max-w-lg mx-auto px-6 py-8">
           <h1 className="text-2xl font-bold mb-2">You&rsquo;re in! 🎉</h1>
           <p className="text-brand-muted mb-6">Waiting for others to nominate…</p>
@@ -319,9 +309,7 @@ export default function Nominate() {
           <h2 className="text-base font-semibold mb-3">Participants</h2>
           <ul className="flex flex-col gap-2 p-0 m-0 list-none">
             {Array.from(participants.entries()).map(([pid, p]) => {
-              const isAway = p.lastSeen
-                ? Date.now() - p.lastSeen.toMillis() > 300_000
-                : false;
+              const away = isAway(p.lastSeen);
               return (
                 <li
                   key={pid}
@@ -334,7 +322,7 @@ export default function Nominate() {
                     {pid === storedSession.participantId && (
                       <span className="text-gray-400 text-xs"> (you)</span>
                     )}
-                    {isAway && pid !== storedSession.participantId && (
+                    {away && pid !== storedSession.participantId && (
                       <span className="text-gray-400 text-xs italic"> (away?)</span>
                     )}
                   </span>
@@ -377,6 +365,9 @@ export default function Nominate() {
           onAdvanceToVoting={handleAdvanceToVoting}
           advancing={advancing}
         />
+      )}
+      {advanceError && (
+        <p className="text-center text-sm text-red-600 py-2">{advanceError}</p>
       )}
       <main className="max-w-xl mx-auto px-6 py-8">
         <h1 className="text-2xl font-bold mb-1">Nominate</h1>

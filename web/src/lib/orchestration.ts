@@ -11,11 +11,13 @@
 import {
   collection,
   doc,
-  getDoc,
-  getDocs,
+  getDocFromServer,
+  getDocsFromServer,
   runTransaction,
   serverTimestamp,
   updateDoc,
+  type DocumentReference,
+  type Firestore,
 } from 'firebase/firestore';
 import { getClientDb } from '@/lib/firebase';
 import { processVoterBallot, aggregateGroup } from '@/lib/ahp';
@@ -142,13 +144,61 @@ interface BallotDoc {
 }
 
 /**
+ * Nominations and ballots are participant-writable and the rules do not
+ * validate document shape, so orchestration must not trust them: a malformed
+ * nomination would otherwise crash narrowing forever (docs are undeletable),
+ * and a non-finite judgment value would poison every AHP score.
+ */
+function isNominationDoc(n: unknown): n is NominationDoc {
+  if (typeof n !== 'object' || n === null) return false;
+  const o = n as Record<string, unknown>;
+  return (
+    typeof o.text === 'string' &&
+    typeof o.normalizedKey === 'string' &&
+    Array.isArray(o.submittedBy) &&
+    (o.emoji === undefined || typeof o.emoji === 'string')
+  );
+}
+
+function sanitizeJudgments(raw: unknown): Record<string, number> {
+  if (typeof raw !== 'object' || raw === null) return {};
+  return Object.fromEntries(
+    Object.entries(raw).filter(
+      ([, v]) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 9
+    )
+  ) as Record<string, number>;
+}
+
+/**
+ * Transactional session write that aborts unless the session is still in
+ * 'voting' — guards every result-writing path against a double-click on
+ * "Tabulate results" or a concurrent phase change.
+ */
+async function updateIfVoting(
+  db: Firestore,
+  sessionRef: DocumentReference,
+  payload: Record<string, unknown>
+): Promise<void> {
+  await runTransaction(db, async (transaction) => {
+    const currentSnap = await transaction.get(sessionRef);
+    const currentStatus = (currentSnap.data() as SessionDoc | undefined)?.status;
+    if (currentStatus !== 'voting') {
+      throw new Error(`Session status changed during tabulation (now: ${currentStatus}).`);
+    }
+    transaction.update(sessionRef, payload);
+  });
+}
+
+/**
  * Close nominations: de-duplicate, and either open voting (ballot fits the
  * cap) or propose a top-N ballot for creator confirmation.
  */
 export async function narrowBallot(sessionId: string): Promise<void> {
   const db = getClientDb();
   const sessionRef = doc(db, 'sessions', sessionId);
-  const sessionSnap = await getDoc(sessionRef);
+  // Server-only reads: a cached/offline read here could commit a phase
+  // transition computed from stale or empty data. Failing fast is correct.
+  const sessionSnap = await getDocFromServer(sessionRef);
   if (!sessionSnap.exists()) {
     throw new Error('Session not found.');
   }
@@ -157,8 +207,8 @@ export async function narrowBallot(sessionId: string): Promise<void> {
     throw new Error(`Session is not in nominating status (current: ${session.status}).`);
   }
 
-  const nominationsSnap = await getDocs(collection(db, 'sessions', sessionId, 'nominations'));
-  const nominations = nominationsSnap.docs.map((d) => d.data() as NominationDoc);
+  const nominationsSnap = await getDocsFromServer(collection(db, 'sessions', sessionId, 'nominations'));
+  const nominations = nominationsSnap.docs.map((d) => d.data()).filter(isNominationDoc);
 
   const outcome = narrowCore(nominations, session.config?.ballotCap ?? 6);
 
@@ -183,7 +233,7 @@ export async function narrowBallot(sessionId: string): Promise<void> {
 export async function confirmBallot(sessionId: string, ballot: BallotOption[]): Promise<void> {
   const db = getClientDb();
   const sessionRef = doc(db, 'sessions', sessionId);
-  const sessionSnap = await getDoc(sessionRef);
+  const sessionSnap = await getDocFromServer(sessionRef);
   if (!sessionSnap.exists()) {
     throw new Error('Session not found.');
   }
@@ -219,7 +269,7 @@ export async function confirmBallot(sessionId: string, ballot: BallotOption[]): 
 export async function tabulateResults(sessionId: string): Promise<void> {
   const db = getClientDb();
   const sessionRef = doc(db, 'sessions', sessionId);
-  const sessionSnap = await getDoc(sessionRef);
+  const sessionSnap = await getDocFromServer(sessionRef);
   if (!sessionSnap.exists()) {
     throw new Error('Session not found.');
   }
@@ -233,7 +283,7 @@ export async function tabulateResults(sessionId: string): Promise<void> {
 
   // Empty-ballot guard — nothing to rank, close the session without a result
   if (ballot.length === 0) {
-    await updateDoc(sessionRef, {
+    await updateIfVoting(db, sessionRef, {
       status: 'closed',
       result: [],
       phaseChangedAt: serverTimestamp(),
@@ -244,7 +294,7 @@ export async function tabulateResults(sessionId: string): Promise<void> {
   // Single-option short-circuit — no AHP needed
   if (ballot.length === 1) {
     const result: ResultOption[] = [{ ...ballot[0], score: 1.0 }];
-    await updateDoc(sessionRef, {
+    await updateIfVoting(db, sessionRef, {
       status: 'results',
       result,
       voterCount: 0,
@@ -255,28 +305,21 @@ export async function tabulateResults(sessionId: string): Promise<void> {
   }
 
   // Read all submitted ballots
-  const ballotsSnap = await getDocs(collection(db, 'sessions', sessionId, 'ballots'));
+  const ballotsSnap = await getDocsFromServer(collection(db, 'sessions', sessionId, 'ballots'));
   const voterResults = ballotsSnap.docs.map((d) => {
     const data = d.data() as BallotDoc;
-    return processVoterBallot(optionIds, data.judgments ?? {});
+    return processVoterBallot(optionIds, sanitizeJudgments(data.judgments));
   });
 
   // Aggregate with AHP weighted geometric mean
   const priorityScores = aggregateGroup(optionIds, voterResults);
   const { result, tieBreakMethod } = tabulateCore(ballot, priorityScores);
 
-  await runTransaction(db, async (transaction) => {
-    const currentSnap = await transaction.get(sessionRef);
-    const currentStatus = (currentSnap.data() as SessionDoc | undefined)?.status;
-    if (currentStatus !== 'voting') {
-      throw new Error(`Session status changed during tabulation (now: ${currentStatus}).`);
-    }
-    transaction.update(sessionRef, {
-      status: 'results',
-      result,
-      voterCount: voterResults.length,
-      ...(tieBreakMethod ? { tieBreakMethod } : {}),
-      phaseChangedAt: serverTimestamp(),
-    });
+  await updateIfVoting(db, sessionRef, {
+    status: 'results',
+    result,
+    voterCount: voterResults.length,
+    ...(tieBreakMethod ? { tieBreakMethod } : {}),
+    phaseChangedAt: serverTimestamp(),
   });
 }
