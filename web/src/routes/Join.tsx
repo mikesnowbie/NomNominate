@@ -1,7 +1,5 @@
-'use client';
-
 import { useEffect, useState } from 'react';
-import { useRouter, useParams } from 'next/navigation';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   signInAnonymously,
   onAuthStateChanged,
@@ -17,8 +15,7 @@ import {
   getDocs,
   serverTimestamp,
 } from 'firebase/firestore';
-import { getClientAuth } from '@/lib/firebase';
-import { getClientDb } from '@/lib/firebase';
+import { getClientAuth, getClientDb } from '@/lib/firebase';
 
 const STORAGE_KEY_PREFIX = 'nomnominate_session_';
 
@@ -32,10 +29,10 @@ interface StoredSession {
   nickname: string;
 }
 
-export default function JoinPage() {
+export default function Join() {
   const params = useParams<{ sessionId: string }>();
-  const sessionId = params.sessionId;
-  const router = useRouter();
+  const sessionId = params.sessionId ?? '';
+  const navigate = useNavigate();
 
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -70,14 +67,14 @@ export default function JoinPage() {
       if (stored) {
         const parsed: StoredSession = JSON.parse(stored);
         if (parsed.sessionId === sessionId && parsed.participantId === authUser.uid) {
-          router.replace(`/s/${sessionId}/nominate`);
+          navigate(`/s/${sessionId}/nominate`, { replace: true });
           return;
         }
       }
     } catch {
       // Ignore parse errors
     }
-  }, [authReady, authUser, sessionId, router]);
+  }, [authReady, authUser, sessionId, navigate]);
 
   async function handleJoin(e: React.FormEvent) {
     e.preventDefault();
@@ -109,7 +106,7 @@ export default function JoinPage() {
       // Late joiner: redirect to the correct phase without creating a participant doc
       const sessionStatus = sessionSnap.data()?.status as string;
       if (sessionStatus === 'results') {
-        router.replace(`/s/${sessionId}/result`);
+        navigate(`/s/${sessionId}/result`, { replace: true });
         return;
       }
       if (sessionStatus === 'closed') {
@@ -156,9 +153,9 @@ export default function JoinPage() {
 
       // Late joiner during voting goes straight to the vote page
       if (sessionStatus === 'voting') {
-        router.push(`/s/${sessionId}/vote`);
+        navigate(`/s/${sessionId}/vote`);
       } else {
-        router.push(`/s/${sessionId}/nominate`);
+        navigate(`/s/${sessionId}/nominate`);
       }
     } catch (err) {
       console.error('Join failed', err);

@@ -1,7 +1,5 @@
-'use client';
-
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import { signInWithGoogle, signOut } from '@/lib/auth';
 import { useAuthContext } from '@/components/AuthProvider';
 import {
@@ -26,7 +24,7 @@ const statusBadge: Record<ActiveSession['status'], { label: string; className: s
   results: { label: 'Results', className: 'bg-green-500 text-white' },
 };
 
-export default function CreatorDashboard() {
+export default function Dashboard() {
   const { user, loading } = useAuthContext();
   const [activeSessions, setActiveSessions] = useState<ActiveSession[]>([]);
 
@@ -116,12 +114,12 @@ export default function CreatorDashboard() {
                   </span>
                   <span className="text-xs text-gray-400">{dateStr}</span>
                   <div className="ml-auto flex gap-3 items-center flex-wrap">
-                    <a href={rejoinPath(s)} className="text-brand-orange text-sm font-medium hover:underline">
+                    <Link to={rejoinPath(s)} className="text-brand-orange text-sm font-medium hover:underline">
                       Rejoin →
-                    </a>
-                    <a href={`/app/session/${s.id}`} className="text-brand-muted text-sm hover:underline">
+                    </Link>
+                    <Link to={`/app/session/${s.id}`} className="text-brand-muted text-sm hover:underline">
                       Control panel
-                    </a>
+                    </Link>
                     <button
                       onClick={() => handleClose(s.id)}
                       className="text-xs px-2 py-1 rounded border border-brand-border bg-white text-gray-700 cursor-pointer hover:bg-gray-50"
@@ -137,13 +135,13 @@ export default function CreatorDashboard() {
       )}
 
       <div className="flex flex-col gap-3 max-w-xs">
-        <Link href="/app/session/new">
+        <Link to="/app/session/new">
           <button className="w-full py-3 px-6 rounded-xl bg-brand-orange text-white font-bold cursor-pointer hover:bg-orange-600 transition-colors">
             Start a NomNomination
           </button>
         </Link>
 
-        <Link href="/app/standard-options" className="text-brand-orange text-sm font-medium hover:underline">
+        <Link to="/app/standard-options" className="text-brand-orange text-sm font-medium hover:underline">
           Manage your restaurants →
         </Link>
 

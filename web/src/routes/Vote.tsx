@@ -1,10 +1,8 @@
-'use client';
-
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { useRouter, useParams } from 'next/navigation';
+import { useNavigate, useParams } from 'react-router-dom';
 import { doc, collection, onSnapshot, getDoc } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
-import { getClientDb, getClientFunctions } from '@/lib/firebase';
+import { getClientDb } from '@/lib/firebase';
+import { tabulateResults } from '@/lib/orchestration';
 import { submitBallot } from '@/lib/ballots';
 import type { BallotOption } from '@/lib/types';
 import { processVoterBallot } from '@/lib/ahp';
@@ -105,10 +103,10 @@ function crLabel(cr: number, pairCount: number): { text: string; className: stri
 // Component
 // ---------------------------------------------------------------------------
 
-export default function VotePage() {
+export default function Vote() {
   const params = useParams<{ sessionId: string }>();
-  const sessionId = params.sessionId;
-  const router = useRouter();
+  const sessionId = params.sessionId ?? '';
+  const navigate = useNavigate();
 
   const [storedSession, setStoredSession] = useState<StoredSession | null>(null);
   const [initDone, setInitDone] = useState(false);
@@ -132,21 +130,21 @@ export default function VotePage() {
     try {
       const raw = localStorage.getItem(`${STORAGE_KEY_PREFIX}${sessionId}`);
       if (!raw) {
-        router.replace(`/s/${sessionId}`);
+        navigate(`/s/${sessionId}`, { replace: true });
         return;
       }
       const parsed: StoredSession = JSON.parse(raw);
       if (parsed.sessionId !== sessionId || !parsed.participantId) {
-        router.replace(`/s/${sessionId}`);
+        navigate(`/s/${sessionId}`, { replace: true });
         return;
       }
       setStoredSession(parsed);
     } catch {
-      router.replace(`/s/${sessionId}`);
+      navigate(`/s/${sessionId}`, { replace: true });
       return;
     }
     setInitDone(true);
-  }, [sessionId, router]);
+  }, [sessionId, navigate]);
 
   // ---------------------------------------------------------------------------
   // 2. Verify participant doc exists
@@ -158,11 +156,11 @@ export default function VotePage() {
       .then((snap) => {
         if (!snap.exists()) {
           localStorage.removeItem(`${STORAGE_KEY_PREFIX}${sessionId}`);
-          router.replace(`/s/${sessionId}`);
+          navigate(`/s/${sessionId}`, { replace: true });
         }
       })
       .catch(() => {});
-  }, [initDone, storedSession, sessionId, router]);
+  }, [initDone, storedSession, sessionId, navigate]);
 
   useHeartbeat(sessionId, storedSession?.participantId, initDone && !!storedSession);
 
@@ -200,12 +198,12 @@ export default function VotePage() {
     if (!session || redirectedRef.current) return;
     if (session.status === 'nominating') {
       redirectedRef.current = true;
-      router.replace(`/s/${sessionId}/nominate`);
+      navigate(`/s/${sessionId}/nominate`, { replace: true });
     } else if (session.status === 'results') {
       redirectedRef.current = true;
-      router.replace(`/s/${sessionId}/result`);
+      navigate(`/s/${sessionId}/result`, { replace: true });
     }
-  }, [session, sessionId, router]);
+  }, [session, sessionId, navigate]);
 
   // ---------------------------------------------------------------------------
   // Derived state
@@ -268,8 +266,7 @@ export default function VotePage() {
     setTabulating(true);
     setTabulateError(null);
     try {
-      const fn = httpsCallable(getClientFunctions(), 'tabulateResults');
-      await fn({ sessionId });
+      await tabulateResults(sessionId);
     } catch (err) {
       console.error('Failed to tabulate results', err);
       setTabulateError('Tabulation failed. Please try again.');

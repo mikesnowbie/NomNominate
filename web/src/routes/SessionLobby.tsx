@@ -1,7 +1,5 @@
-'use client';
-
 import { useEffect, useRef, useState } from 'react';
-import { useRouter, useParams } from 'next/navigation';
+import { useNavigate, useParams, Link } from 'react-router-dom';
 import {
   onSnapshot,
   doc,
@@ -12,10 +10,10 @@ import {
   runTransaction,
   Timestamp,
 } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
 import QRCode from 'qrcode';
 import { useAuthContext } from '@/components/AuthProvider';
-import { getClientDb, getClientFunctions } from '@/lib/firebase';
+import { getClientDb } from '@/lib/firebase';
+import { confirmBallot } from '@/lib/orchestration';
 import type { BallotOption } from '@/lib/types';
 
 // ---------------------------------------------------------------------------
@@ -47,23 +45,14 @@ interface ParticipantDoc {
 }
 
 // ---------------------------------------------------------------------------
-// Cloud Function caller
-// ---------------------------------------------------------------------------
-
-async function callConfirmBallot(sessionId: string, ballot: BallotOption[]): Promise<void> {
-  const fn = httpsCallable(getClientFunctions(), 'confirmBallot');
-  await fn({ sessionId, ballot });
-}
-
-// ---------------------------------------------------------------------------
 // Page component
 // ---------------------------------------------------------------------------
 
-export default function LobbyPage() {
+export default function SessionLobby() {
   const { user, loading: authLoading } = useAuthContext();
-  const router = useRouter();
+  const navigate = useNavigate();
   const params = useParams<{ id: string }>();
-  const sessionId = params.id;
+  const sessionId = params.id ?? '';
 
   const [session, setSession] = useState<SessionDoc | null>(null);
   const [sessionLoading, setSessionLoading] = useState(true);
@@ -83,11 +72,8 @@ export default function LobbyPage() {
   const [winnerAlreadyExists, setWinnerAlreadyExists] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
-  const shareUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/s/${sessionId}`
-      : `/s/${sessionId}`;
-  const qrUrl = `https://nomnominate-prod.web.app/s/${sessionId}`;
+  const shareUrl = `${window.location.origin}/s/${sessionId}`;
+  const qrUrl = shareUrl;
 
   const prevProposedRef = useRef<BallotOption[] | undefined>(undefined);
   useEffect(() => {
@@ -104,26 +90,26 @@ export default function LobbyPage() {
   }, [qrUrl]);
 
   useEffect(() => {
-    if (!authLoading && !user) router.replace('/app');
-  }, [authLoading, user, router]);
+    if (!authLoading && !user) navigate('/app', { replace: true });
+  }, [authLoading, user, navigate]);
 
   useEffect(() => {
     if (!sessionId) return;
     const db = getClientDb();
     const unsub = onSnapshot(doc(db, 'sessions', sessionId), (snap) => {
       if (!snap.exists()) {
-        router.replace('/app');
+        navigate('/app', { replace: true });
         return;
       }
       setSession(snap.data() as SessionDoc);
       setSessionLoading(false);
     });
     return unsub;
-  }, [sessionId, router]);
+  }, [sessionId, navigate]);
 
   useEffect(() => {
-    if (session && user && session.creatorUid !== user.uid) router.replace('/app');
-  }, [session, user, router]);
+    if (session && user && session.creatorUid !== user.uid) navigate('/app', { replace: true });
+  }, [session, user, navigate]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -196,7 +182,7 @@ export default function LobbyPage() {
     setConfirmError(null);
     setConfirming(true);
     try {
-      await callConfirmBallot(sessionId, selected);
+      await confirmBallot(sessionId, selected);
     } catch (err) {
       console.error('Failed to confirm ballot', err);
       setConfirmError('Something went wrong. Please try again.');
@@ -264,7 +250,7 @@ export default function LobbyPage() {
     return (
       <main className="max-w-2xl mx-auto px-6 py-8">
         <p className="text-brand-muted mb-4">This NomNomination is closed.</p>
-        <a href="/app" className="text-brand-orange hover:underline">← Back to home</a>
+        <Link to="/app" className="text-brand-orange hover:underline">← Back to home</Link>
       </main>
     );
   }
@@ -311,7 +297,7 @@ export default function LobbyPage() {
         )}
 
         <button
-          onClick={() => router.push(`/s/${sessionId}/result`)}
+          onClick={() => navigate(`/s/${sessionId}/result`)}
           className="py-3 px-6 rounded-xl bg-brand-orange text-white font-bold cursor-pointer hover:bg-orange-600 transition-colors"
         >
           See results →
@@ -336,7 +322,7 @@ export default function LobbyPage() {
           />
         </div>
         <button
-          onClick={() => router.push(`/s/${sessionId}/vote`)}
+          onClick={() => navigate(`/s/${sessionId}/vote`)}
           className="py-3 px-6 rounded-xl bg-blue-500 text-white font-bold cursor-pointer hover:bg-blue-600 transition-colors"
         >
           Go vote →
@@ -428,7 +414,6 @@ export default function LobbyPage() {
       {/* QR + share link */}
       <section className="flex gap-6 flex-wrap items-start mb-8">
         {qrDataUrl && (
-          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={qrDataUrl}
             alt="QR code to join session"
@@ -488,7 +473,7 @@ export default function LobbyPage() {
 
       {/* CTA */}
       <button
-        onClick={() => router.push(`/s/${sessionId}/nominate`)}
+        onClick={() => navigate(`/s/${sessionId}/nominate`)}
         className="block w-full max-w-xs py-3 px-6 rounded-xl bg-brand-orange text-white font-bold cursor-pointer hover:bg-orange-600 transition-colors mb-2"
       >
         I&rsquo;m ready — start nominating →

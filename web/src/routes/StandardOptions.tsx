@@ -1,7 +1,5 @@
-'use client';
-
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   doc,
   onSnapshot,
@@ -20,9 +18,9 @@ interface StandardOption {
   addedAt: Timestamp;
 }
 
-export default function StandardOptionsPage() {
+export default function StandardOptions() {
   const { user, loading } = useAuthContext();
-  const router = useRouter();
+  const navigate = useNavigate();
 
   const [options, setOptions] = useState<StandardOption[]>([]);
   const [name, setName] = useState('');
@@ -30,8 +28,8 @@ export default function StandardOptionsPage() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (!loading && !user) router.replace('/app');
-  }, [loading, user, router]);
+    if (!loading && !user) navigate('/app', { replace: true });
+  }, [loading, user, navigate]);
 
   useEffect(() => {
     if (!user) return;
@@ -140,9 +138,9 @@ export default function StandardOptionsPage() {
       )}
 
       <div className="mt-8">
-        <a href="/app" className="text-brand-orange hover:underline text-sm">
+        <Link to="/app" className="text-brand-orange hover:underline text-sm">
           ← Back to dashboard
-        </a>
+        </Link>
       </div>
     </main>
   );
