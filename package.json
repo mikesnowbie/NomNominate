@@ -2,22 +2,19 @@
   "name": "nomnominate",
   "private": true,
   "workspaces": [
-    "packages/*",
-    "web",
-    "functions",
-    "e2e"
+    "web"
   ],
   "scripts": {
     "dev": "npm run dev -w web",
-    "build": "npm run build -w packages/ahp && npm run build -w web",
-    "test": "npm run test -w packages/ahp",
+    "build": "npm run build -w web",
+    "test": "npm run test -w web",
+    "test:e2e": "npm run test:e2e -w web",
     "lint": "npm run lint -w web",
-    "typecheck": "npm run typecheck -w packages/ahp && npm run typecheck -w web && npm run typecheck -w functions",
+    "typecheck": "npm run typecheck -w web",
     "emulators": "npx firebase-tools emulators:start"
   },
   "devDependencies": {
-    "firebase-tools": "^15.22.3",
-    "next": "15.2.9"
+    "firebase-tools": "^15.22.3"
   },
   "engines": {
     "node": ">=20"
