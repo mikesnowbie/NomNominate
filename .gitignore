@@ -46,3 +46,8 @@ Thumbs.db
 
 # TypeScript build cache
 web/tsconfig.tsbuildinfo
+
+# Obsidian editor config
+.obsidian/
+web/dist-emu/
+web/test-results/
