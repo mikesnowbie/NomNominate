@@ -1,5 +1,3 @@
-'use client';
-
 import { useEffect, useRef, useState } from 'react';
 
 function nameToGuessedDomain(name: string): string {
@@ -33,7 +31,6 @@ export default function RestaurantLogo({ name, emoji, size = 'sm' }: RestaurantL
   }
 
   return (
-    // eslint-disable-next-line @next/next/no-img-element
     <img
       src={`https://logo.clearbit.com/${domain}`}
       alt={name}
