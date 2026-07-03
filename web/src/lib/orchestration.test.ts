@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { narrowCore, isValidBallotOption, type NominationDoc } from './orchestration';
+import { normalizeKey } from './nominations';
 
 function nom(text: string, submittedBy: string[], emoji?: string): NominationDoc {
   return {
     text,
-    normalizedKey: text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim(),
+    // Same normalization submitNominations applies when writing nomination docs
+    normalizedKey: normalizeKey(text),
     ...(emoji ? { emoji } : {}),
     submittedBy,
   };

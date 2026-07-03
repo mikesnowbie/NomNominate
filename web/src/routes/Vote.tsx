@@ -6,7 +6,8 @@ import { tabulateResults } from '@/lib/orchestration';
 import { submitBallot } from '@/lib/ballots';
 import type { BallotOption } from '@/lib/types';
 import { processVoterBallot } from '@/lib/ahp';
-import { useHeartbeat } from '@/lib/hooks/useHeartbeat';
+import { useHeartbeat, isAway } from '@/lib/hooks/useHeartbeat';
+import { getStoredSession, clearStoredSession, type StoredSession } from '@/lib/storage';
 import HostBar from '@/components/HostBar';
 import RestaurantLogo from '@/components/RestaurantLogo';
 
@@ -26,12 +27,6 @@ interface ParticipantData {
   lastSeen?: { toMillis: () => number };
 }
 
-interface StoredSession {
-  sessionId: string;
-  participantId: string;
-  nickname: string;
-}
-
 interface Pair {
   left: BallotOption;
   right: BallotOption;
@@ -42,8 +37,6 @@ interface Pair {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-const STORAGE_KEY_PREFIX = 'nomnominate_session_';
 
 function makePairKey(idA: string, idB: string): string {
   return idA < idB ? `${idA}__${idB}` : `${idB}__${idA}`;
@@ -127,22 +120,12 @@ export default function Vote() {
   // 1. Restore from localStorage
   // ---------------------------------------------------------------------------
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(`${STORAGE_KEY_PREFIX}${sessionId}`);
-      if (!raw) {
-        navigate(`/s/${sessionId}`, { replace: true });
-        return;
-      }
-      const parsed: StoredSession = JSON.parse(raw);
-      if (parsed.sessionId !== sessionId || !parsed.participantId) {
-        navigate(`/s/${sessionId}`, { replace: true });
-        return;
-      }
-      setStoredSession(parsed);
-    } catch {
+    const stored = getStoredSession(sessionId);
+    if (!stored) {
       navigate(`/s/${sessionId}`, { replace: true });
       return;
     }
+    setStoredSession(stored);
     setInitDone(true);
   }, [sessionId, navigate]);
 
@@ -155,7 +138,7 @@ export default function Vote() {
     getDoc(doc(db, 'sessions', sessionId, 'participants', storedSession.participantId))
       .then((snap) => {
         if (!snap.exists()) {
-          localStorage.removeItem(`${STORAGE_KEY_PREFIX}${sessionId}`);
+          clearStoredSession(sessionId);
           navigate(`/s/${sessionId}`, { replace: true });
         }
       })
@@ -344,9 +327,7 @@ export default function Vote() {
           <h2 className="text-base font-semibold mb-3">Participants</h2>
           <ul className="flex flex-col gap-2 p-0 m-0 list-none">
             {Array.from(participants.entries()).map(([pid, p]) => {
-              const isAway = p.lastSeen
-                ? Date.now() - p.lastSeen.toMillis() > 300_000
-                : false;
+              const away = isAway(p.lastSeen);
               return (
                 <li
                   key={pid}
@@ -358,7 +339,7 @@ export default function Vote() {
                   {pid === storedSession.participantId && (
                     <span className="text-gray-400 text-xs ml-1"> (you)</span>
                   )}
-                  {isAway && pid !== storedSession.participantId && (
+                  {away && pid !== storedSession.participantId && (
                     <span className="text-gray-400 text-xs italic ml-1"> (away?)</span>
                   )}
                 </li>

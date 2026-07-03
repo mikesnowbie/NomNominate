@@ -1,9 +1,4 @@
-export interface BallotOption {
-  id: string;
-  name: string;
-  emoji?: string;
-  nominationCount: number;
-}
+import type { BallotOption } from './types';
 
 export interface ResultOption extends BallotOption {
   score: number;

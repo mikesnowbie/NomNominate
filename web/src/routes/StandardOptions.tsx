@@ -10,13 +10,7 @@ import {
 } from 'firebase/firestore';
 import { getClientDb } from '@/lib/firebase';
 import { useAuthContext } from '@/components/AuthProvider';
-
-interface StandardOption {
-  id: string;
-  name: string;
-  emoji?: string;
-  addedAt: Timestamp;
-}
+import type { StandardOption } from '@/lib/types';
 
 export default function StandardOptions() {
   const { user, loading } = useAuthContext();

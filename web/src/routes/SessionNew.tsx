@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthContext } from '@/components/AuthProvider';
 import { createSession } from '@/lib/sessions';
+import { setStoredSession } from '@/lib/storage';
 
 export default function SessionNew() {
   const { user, loading } = useAuthContext();
@@ -23,10 +24,7 @@ export default function SessionNew() {
       const nickname = user.displayName?.trim() || user.email?.split('@')[0] || 'Host';
       const sessionId = await createSession(user.uid, nickname);
 
-      localStorage.setItem(
-        `nomnominate_session_${sessionId}`,
-        JSON.stringify({ sessionId, participantId: user.uid, nickname })
-      );
+      setStoredSession({ sessionId, participantId: user.uid, nickname });
 
       navigate(`/app/session/${sessionId}`);
     } catch (err) {
