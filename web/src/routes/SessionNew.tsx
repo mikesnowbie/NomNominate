@@ -1,21 +1,19 @@
-'use client';
-
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useNavigate } from 'react-router-dom';
 import { useAuthContext } from '@/components/AuthProvider';
 import { createSession } from '@/lib/sessions';
 
-export default function NewSessionPage() {
+export default function SessionNew() {
   const { user, loading } = useAuthContext();
-  const router = useRouter();
+  const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!loading && !user) {
-      router.replace('/app');
+      navigate('/app', { replace: true });
     }
-  }, [user, loading, router]);
+  }, [user, loading, navigate]);
 
   async function handleCreate() {
     if (!user) return;
@@ -30,7 +28,7 @@ export default function NewSessionPage() {
         JSON.stringify({ sessionId, participantId: user.uid, nickname })
       );
 
-      router.push(`/app/session/${sessionId}`);
+      navigate(`/app/session/${sessionId}`);
     } catch (err) {
       console.error('Failed to create NomNomination', err);
       setError('Something went wrong. Please try again.');

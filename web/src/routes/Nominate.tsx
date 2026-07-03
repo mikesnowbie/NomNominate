@@ -1,15 +1,13 @@
-'use client';
-
 import { useEffect, useRef, useState } from 'react';
-import { useRouter, useParams } from 'next/navigation';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   doc,
   collection,
   onSnapshot,
   getDoc,
 } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
-import { getClientDb, getClientFunctions } from '@/lib/firebase';
+import { getClientDb } from '@/lib/firebase';
+import { narrowBallot } from '@/lib/orchestration';
 import { submitNominations, type NominationInput } from '@/lib/nominations';
 import { useHeartbeat } from '@/lib/hooks/useHeartbeat';
 import HostBar from '@/components/HostBar';
@@ -51,22 +49,13 @@ const STORAGE_KEY_PREFIX = 'nomnominate_session_';
 const MAX_FREE_TEXT = 3;
 
 // ---------------------------------------------------------------------------
-// Cloud Function caller
-// ---------------------------------------------------------------------------
-
-async function advanceToVoting(sessionId: string) {
-  const fn = httpsCallable(getClientFunctions(), 'narrowBallot');
-  await fn({ sessionId });
-}
-
-// ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
 
-export default function NominatePage() {
+export default function Nominate() {
   const params = useParams<{ sessionId: string }>();
-  const sessionId = params.sessionId;
-  const router = useRouter();
+  const sessionId = params.sessionId ?? '';
+  const navigate = useNavigate();
 
   const [storedSession, setStoredSession] = useState<StoredSession | null>(null);
   const [initDone, setInitDone] = useState(false);
@@ -92,21 +81,21 @@ export default function NominatePage() {
     try {
       const raw = localStorage.getItem(`${STORAGE_KEY_PREFIX}${sessionId}`);
       if (!raw) {
-        router.replace(`/s/${sessionId}`);
+        navigate(`/s/${sessionId}`, { replace: true });
         return;
       }
       const parsed: StoredSession = JSON.parse(raw);
       if (parsed.sessionId !== sessionId || !parsed.participantId) {
-        router.replace(`/s/${sessionId}`);
+        navigate(`/s/${sessionId}`, { replace: true });
         return;
       }
       setStoredSession(parsed);
     } catch {
-      router.replace(`/s/${sessionId}`);
+      navigate(`/s/${sessionId}`, { replace: true });
       return;
     }
     setInitDone(true);
-  }, [sessionId, router]);
+  }, [sessionId, navigate]);
 
   // ---------------------------------------------------------------------------
   // 2. Verify participant doc exists
@@ -118,11 +107,11 @@ export default function NominatePage() {
       .then((snap) => {
         if (!snap.exists()) {
           localStorage.removeItem(`${STORAGE_KEY_PREFIX}${sessionId}`);
-          router.replace(`/s/${sessionId}`);
+          navigate(`/s/${sessionId}`, { replace: true });
         }
       })
       .catch(() => {});
-  }, [initDone, storedSession, sessionId, router]);
+  }, [initDone, storedSession, sessionId, navigate]);
 
   useHeartbeat(sessionId, storedSession?.participantId, initDone && !!storedSession);
 
@@ -160,12 +149,12 @@ export default function NominatePage() {
     if (!session || redirectedRef.current) return;
     if (session.status === 'voting') {
       redirectedRef.current = true;
-      router.replace(`/s/${sessionId}/vote`);
+      navigate(`/s/${sessionId}/vote`, { replace: true });
     } else if (session.status === 'results') {
       redirectedRef.current = true;
-      router.replace(`/s/${sessionId}/result`);
+      navigate(`/s/${sessionId}/result`, { replace: true });
     }
-  }, [session, sessionId, router]);
+  }, [session, sessionId, navigate]);
 
   // ---------------------------------------------------------------------------
   // Derived state
@@ -248,7 +237,7 @@ export default function NominatePage() {
     if (advancing) return;
     setAdvancing(true);
     try {
-      await advanceToVoting(sessionId);
+      await narrowBallot(sessionId);
     } catch (err) {
       console.error('Failed to advance to voting', err);
     } finally {

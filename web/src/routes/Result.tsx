@@ -1,7 +1,5 @@
-'use client';
-
 import { useEffect, useRef, useState } from 'react';
-import { useParams } from 'next/navigation';
+import { Link, useParams } from 'react-router-dom';
 import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
 import { getClientDb } from '@/lib/firebase';
 import HostBar from '@/components/HostBar';
@@ -100,9 +98,9 @@ function launchConfetti(canvas: HTMLCanvasElement) {
 // Component
 // ---------------------------------------------------------------------------
 
-export default function ResultPage() {
+export default function Result() {
   const params = useParams<{ sessionId: string }>();
-  const sessionId = params.sessionId;
+  const sessionId = params.sessionId ?? '';
 
   const [session, setSession] = useState<SessionData | null>(null);
   const [storedSession, setStoredSession] = useState<StoredSession | null>(null);
@@ -179,7 +177,7 @@ export default function ResultPage() {
       <main className="max-w-lg mx-auto px-6 py-8">
         <h1 className="text-2xl font-bold mb-2">NomNomination Closed</h1>
         <p className="text-brand-muted mb-4">This NomNomination is now closed.</p>
-        <a href="/app" className="text-brand-orange hover:underline">← Back to home</a>
+        <Link to="/app" className="text-brand-orange hover:underline">← Back to home</Link>
       </main>
     );
   }
@@ -203,7 +201,7 @@ export default function ResultPage() {
           />
         )}
         <main className="max-w-xl mx-auto px-6 py-8">
-          {/* Coin flip notice — rendered by U10 when tieBreakMethod is set */}
+          {/* Coin flip notice */}
           {session.tieBreakMethod === 'coinFlip' && (
             <p className="text-sm italic text-brand-muted text-center mb-4">
               🪙 This was too close to call — a coin flip decided it!
