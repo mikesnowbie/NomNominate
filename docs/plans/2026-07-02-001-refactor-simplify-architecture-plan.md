@@ -407,3 +407,27 @@ Note the actual `httpsCallable` call sites in the current code are the session l
 | U9 | Production loop verified; lobby share-link renders; `functions:list` shows zero deployed functions |
 
 (U0's done signal is its recorded diagnosis note — see the unit.)
+
+---
+
+## Status Addendum (2026-07-04)
+
+**Shipped.** PR mikesnowbie/NomNominate#2 merged to `main` 2026-07-04. U0–U8 complete; CI fully
+green (first green pipeline since 2026-06-28). U9 partially complete:
+
+- [x] Merge + deploy workflow green (static deploy + production boot check)
+- [x] Manual production verification by owner — full decision loop completed on
+      nomnominate-prod.web.app; **production worked correctly for the first time**,
+      including the historically-failing lobby "Share this link" screen.
+- [ ] **QUEUED (next session): Cloud Functions cleanup** — required for R4. Run when no
+      session is live:
+      `firebase functions:delete narrowBallot confirmBallot tabulateResults healthCheck --region us-east1 --project nomnominate-prod --force`
+      then confirm `firebase functions:list --project nomnominate-prod` shows zero.
+- [ ] **QUEUED (next session): review decision gates** (from the PR #2 review, owner
+      judgment; all safe to defer or decline for a family app):
+      1. Tighten nominations create rule: `request.resource.data.submittedBy == [request.auth.uid]`
+         (+ participant-existence check) — blocks nomination-count inflation.
+      2. Split sessions `get`/`list` rules; scope `list` to `creatorUid == request.auth.uid`
+         — stops anonymous enumeration of all sessions (Dashboard query still works).
+      3. Decide whether `onSnapshot` listeners get error callbacks (a "connection lost"
+         banner) — today a stream error leaves the UI silently stale (parity with old app).
