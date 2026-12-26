@@ -11,8 +11,11 @@ service cloud.firestore {
     // ── sessions ──────────────────────────────────────────────────────────────
     match /sessions/{sid} {
       // Anyone authenticated (including anonymous) may read a session they have
-      // the ID for — needed for live roster, progress, and results.
-      allow read: if request.auth != null;
+      // the ID for: needed for live roster, progress, and results. The ID is
+      // the invitation, so only the creator may list sessions.
+      allow get: if request.auth != null;
+      allow list: if request.auth != null
+                  && resource.data.creatorUid == request.auth.uid;
 
       // Only the creator may create a session; creatorUid must match their uid.
       allow create: if request.auth != null
@@ -41,8 +44,11 @@ service cloud.firestore {
       // ── nominations ────────────────────────────────────────────────────────
       match /nominations/{nid} {
         allow read: if request.auth != null;
-        // Any authenticated participant may add nominations during nominating phase.
+        // A joined participant may nominate, only as themselves, during the
+        // nominating phase. submittedBy feeds the nomination count and tie-breaks.
         allow create: if request.auth != null
+                      && request.resource.data.submittedBy == [request.auth.uid]
+                      && exists(/databases/$(database)/documents/sessions/$(sid)/participants/$(request.auth.uid))
                       && get(/databases/$(database)/documents/sessions/$(sid)).data.status == 'nominating';
         // No updates or deletes from the client.
         allow update, delete: if false;
