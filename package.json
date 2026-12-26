@@ -17,6 +17,6 @@
     "firebase-tools": "^15.22.3"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.22.2"
   }
 }

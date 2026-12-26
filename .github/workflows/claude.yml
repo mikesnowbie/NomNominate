@@ -12,8 +12,8 @@ on:
 
 jobs:
   claude:
-    # Only people with write access can start a run. The action checks this too;
-    # this condition stops the job before it starts.
+    # Skip outside contributors before the job starts. The action itself then
+    # checks that the person has write access.
     if: |
       (github.event_name == 'issue_comment' &&
         contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association) &&
