@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "lint": "eslint src",
     "test": "vitest run",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-nomnominate-rules --config ../firebase.json \"vitest run --config vitest.rules.config.ts\"",
     "build:emulator": "VITE_USE_EMULATORS=true VITE_FIREBASE_API_KEY=demo-key VITE_FIREBASE_AUTH_DOMAIN=demo-nomnominate.firebaseapp.com VITE_FIREBASE_PROJECT_ID=demo-nomnominate VITE_FIREBASE_STORAGE_BUCKET=demo-nomnominate.appspot.com VITE_FIREBASE_MESSAGING_SENDER_ID=0 VITE_FIREBASE_APP_ID=demo vite build --outDir dist-emu",
     "test:e2e": "npm run build:emulator && firebase emulators:exec --only auth,firestore --project demo-nomnominate --config ../firebase.json \"playwright test\"",
     "test:prod": "playwright test --config playwright.prod.config.ts",
@@ -22,6 +23,7 @@
     "react-router-dom": "^7.1.1"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
     "@playwright/test": "^1.49.1",
     "@types/node": "^22.0.0",
     "@types/qrcode": "^1.5.5",

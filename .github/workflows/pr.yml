@@ -50,6 +50,9 @@ jobs:
           VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID }}
           VITE_FIREBASE_APP_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_APP_ID }}
 
+      - name: Firestore rules tests
+        run: npm run test:rules -w web
+
       - name: Install Playwright chromium
         run: npx -w web playwright install chromium --with-deps
 
