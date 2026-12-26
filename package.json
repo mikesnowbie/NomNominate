@@ -14,7 +14,7 @@
     "emulators": "npx firebase-tools emulators:start"
   },
   "devDependencies": {
-    "firebase-tools": "^15.22.3"
+    "firebase-tools": "^16.0.1"
   },
   "engines": {
     "node": ">=22.22.2"
