@@ -29,10 +29,7 @@ export default function Dashboard() {
   const [activeSessions, setActiveSessions] = useState<ActiveSession[]>([]);
 
   useEffect(() => {
-    if (!user) {
-      setActiveSessions([]);
-      return;
-    }
+    if (!user) return;
     const db = getClientDb();
     const q = query(collection(db, 'sessions'), where('creatorUid', '==', user.uid));
     const unsub = onSnapshot(q, (snap) => {
@@ -46,7 +43,11 @@ export default function Dashboard() {
       sessions.sort((a, b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0));
       setActiveSessions(sessions);
     });
-    return unsub;
+    // Clear on sign-out so the next account never sees this one's sessions.
+    return () => {
+      unsub();
+      setActiveSessions([]);
+    };
   }, [user]);
 
   if (loading) {

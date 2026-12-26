@@ -10,7 +10,8 @@ import { getClientDb } from '@/lib/firebase';
 import { narrowBallot } from '@/lib/orchestration';
 import { submitNominations, type NominationInput } from '@/lib/nominations';
 import { useHeartbeat, isAway } from '@/lib/hooks/useHeartbeat';
-import { getStoredSession, clearStoredSession, type StoredSession } from '@/lib/storage';
+import { useStoredSession } from '@/lib/hooks/useStoredSession';
+import { clearStoredSession } from '@/lib/storage';
 import HostBar from '@/components/HostBar';
 
 // ---------------------------------------------------------------------------
@@ -51,8 +52,7 @@ export default function Nominate() {
   const sessionId = params.sessionId ?? '';
   const navigate = useNavigate();
 
-  const [storedSession, setStoredSession] = useState<StoredSession | null>(null);
-  const [initDone, setInitDone] = useState(false);
+  const storedSession = useStoredSession(sessionId);
 
   const [session, setSession] = useState<SessionData | null>(null);
   const [participants, setParticipants] = useState<Map<string, ParticipantData>>(new Map());
@@ -70,23 +70,17 @@ export default function Nominate() {
   const redirectedRef = useRef(false);
 
   // ---------------------------------------------------------------------------
-  // 1. Restore from localStorage
+  // 1. Send anyone without a stored session to the join page
   // ---------------------------------------------------------------------------
   useEffect(() => {
-    const stored = getStoredSession(sessionId);
-    if (!stored) {
-      navigate(`/s/${sessionId}`, { replace: true });
-      return;
-    }
-    setStoredSession(stored);
-    setInitDone(true);
-  }, [sessionId, navigate]);
+    if (!storedSession) navigate(`/s/${sessionId}`, { replace: true });
+  }, [storedSession, sessionId, navigate]);
 
   // ---------------------------------------------------------------------------
   // 2. Verify participant doc exists
   // ---------------------------------------------------------------------------
   useEffect(() => {
-    if (!initDone || !storedSession) return;
+    if (!storedSession) return;
     const db = getClientDb();
     getDoc(doc(db, 'sessions', sessionId, 'participants', storedSession.participantId))
       .then((snap) => {
@@ -96,15 +90,15 @@ export default function Nominate() {
         }
       })
       .catch(() => {});
-  }, [initDone, storedSession, sessionId, navigate]);
+  }, [storedSession, sessionId, navigate]);
 
-  useHeartbeat(sessionId, storedSession?.participantId, initDone && !!storedSession);
+  useHeartbeat(sessionId, storedSession?.participantId, !!storedSession);
 
   // ---------------------------------------------------------------------------
   // 3. Subscribe to session + participants
   // ---------------------------------------------------------------------------
   useEffect(() => {
-    if (!initDone || !storedSession) return;
+    if (!storedSession) return;
     const db = getClientDb();
 
     const unsubSession = onSnapshot(doc(db, 'sessions', sessionId), (snap) => {
@@ -125,7 +119,7 @@ export default function Nominate() {
       unsubSession();
       unsubParticipants();
     };
-  }, [initDone, storedSession, sessionId]);
+  }, [storedSession, sessionId]);
 
   // ---------------------------------------------------------------------------
   // 4. Phase routing
@@ -235,7 +229,7 @@ export default function Nominate() {
   // ---------------------------------------------------------------------------
   // Loading / closed states
   // ---------------------------------------------------------------------------
-  if (!initDone || !storedSession) {
+  if (!storedSession) {
     return (
       <main className="p-8">
         <p className="text-brand-muted">Loading…</p>
