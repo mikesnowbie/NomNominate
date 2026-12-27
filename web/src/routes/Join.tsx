@@ -180,7 +180,7 @@ export default function Join() {
             maxLength={20}
             placeholder="e.g. TacoLover"
             autoFocus
-            className="w-full px-3 py-2 text-base rounded-lg border border-brand-border focus:outline-none focus:ring-2 focus:ring-brand-orange"
+            className="w-full px-3 py-2 text-base rounded-lg border border-brand-border bg-white focus:outline-hidden focus:ring-2 focus:ring-brand-orange"
           />
         </div>
 

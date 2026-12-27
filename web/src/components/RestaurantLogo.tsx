@@ -36,7 +36,7 @@ export default function RestaurantLogo({ name, emoji, size = 'sm' }: RestaurantL
       alt={name}
       onLoad={() => { loadedRef.current = true; }}
       onError={() => setFailed(true)}
-      className={`${sizeClass} rounded object-contain`}
+      className={`${sizeClass} rounded-sm object-contain`}
     />
   );
 }

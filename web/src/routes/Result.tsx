@@ -223,7 +223,7 @@ export default function Result() {
                 >
                   <div className="flex items-center gap-3 mb-2">
                     <span
-                      className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center flex-shrink-0 ${
+                      className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${
                         isWinner ? 'bg-yellow-400 text-white' : 'bg-gray-200 text-gray-700'
                       }`}
                     >
@@ -233,7 +233,7 @@ export default function Result() {
                     <span className={`flex-1 ${isWinner ? 'font-bold' : 'font-normal'}`}>
                       {option.name}
                     </span>
-                    <span className="text-sm text-brand-muted flex-shrink-0">
+                    <span className="text-sm text-brand-muted shrink-0">
                       {(option.score * 100).toFixed(1)}%
                     </span>
                   </div>
