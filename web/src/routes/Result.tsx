@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
 import { getClientDb } from '@/lib/firebase';
-import { getStoredSession, type StoredSession } from '@/lib/storage';
+import { useStoredSession } from '@/lib/hooks/useStoredSession';
 import HostBar from '@/components/HostBar';
 import RestaurantLogo from '@/components/RestaurantLogo';
 
@@ -98,15 +98,11 @@ export default function Result() {
   const sessionId = params.sessionId ?? '';
 
   const [session, setSession] = useState<SessionData | null>(null);
-  const [storedSession, setStoredSession] = useState<StoredSession | null>(null);
+  const storedSession = useStoredSession(sessionId);
   const [closing, setClosing] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const confettiFiredRef = useRef(false);
-
-  useEffect(() => {
-    setStoredSession(getStoredSession(sessionId));
-  }, [sessionId]);
 
   useEffect(() => {
     const db = getClientDb();
