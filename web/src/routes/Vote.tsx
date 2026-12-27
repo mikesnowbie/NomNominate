@@ -376,7 +376,7 @@ export default function Vote() {
               return (
                 <div
                   key={pair.key}
-                  className={`w-3 h-3 rounded-full flex-shrink-0 transition-colors duration-200 ${
+                  className={`w-3 h-3 rounded-full shrink-0 transition-colors duration-200 ${
                     answered ? 'bg-brand-orange' : 'bg-brand-border'
                   }`}
                 />
@@ -393,7 +393,7 @@ export default function Vote() {
             return (
               <div
                 key={pair.key}
-                className="p-5 rounded-xl border border-brand-border bg-gray-50 shadow-sm"
+                className="p-5 rounded-xl border border-brand-border bg-gray-50 shadow-xs"
               >
                 <div className="flex items-center justify-center gap-3 mb-3">
                   <div className="flex items-center gap-2">

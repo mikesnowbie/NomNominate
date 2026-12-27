@@ -1,3 +1,15 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
+
+@theme {
+  --color-brand-orange: #f97316;
+  --color-brand-warm: #fff7ed;
+  --color-brand-muted: #6b7280;
+  --color-brand-border: #e5e7eb;
+}
+
+@layer base {
+  /* Tailwind 4 defaults to half-strength text color, which reads like a typed value. */
+  ::placeholder {
+    color: var(--color-gray-400);
+  }
+}

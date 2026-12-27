@@ -123,7 +123,7 @@ export default function Dashboard() {
                     </Link>
                     <button
                       onClick={() => handleClose(s.id)}
-                      className="text-xs px-2 py-1 rounded border border-brand-border bg-white text-gray-700 cursor-pointer hover:bg-gray-50"
+                      className="text-xs px-2 py-1 rounded-sm border border-brand-border bg-white text-gray-700 cursor-pointer hover:bg-gray-50"
                     >
                       Close
                     </button>

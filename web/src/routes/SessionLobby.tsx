@@ -362,7 +362,7 @@ export default function SessionLobby() {
                     id={`ballot-${option.id}`}
                     checked={checked}
                     onChange={() => toggleBallotItem(option.id)}
-                    className="w-4 h-4 cursor-pointer flex-shrink-0 accent-orange-500"
+                    className="w-4 h-4 cursor-pointer shrink-0 accent-orange-500"
                   />
                   <label
                     htmlFor={`ballot-${option.id}`}
@@ -419,12 +419,12 @@ export default function SessionLobby() {
             alt="QR code to join session"
             width={160}
             height={160}
-            className="rounded-lg border border-brand-border flex-shrink-0"
+            className="rounded-lg border border-brand-border shrink-0"
           />
         )}
         <div className="flex-1 min-w-44">
           <p className="text-sm text-brand-muted mb-2">Share this link:</p>
-          <code className="block p-2 bg-gray-100 rounded text-xs break-all mb-3">
+          <code className="block p-2 bg-gray-100 rounded-sm text-xs break-all mb-3">
             {shareUrl}
           </code>
           <button
@@ -460,7 +460,7 @@ export default function SessionLobby() {
                 {!p.nominationsSubmitted && (
                   <button
                     onClick={() => handleNudge(p.nickname)}
-                    className="text-xs px-2 py-1 rounded border border-brand-border bg-white cursor-pointer hover:bg-gray-100"
+                    className="text-xs px-2 py-1 rounded-sm border border-brand-border bg-white cursor-pointer hover:bg-gray-100"
                   >
                     Nudge
                   </button>

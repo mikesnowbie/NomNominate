@@ -327,7 +327,7 @@ export default function Nominate() {
                       ) : (
                         <button
                           onClick={() => handleNudge(pid)}
-                          className="text-xs px-2 py-1 rounded border border-brand-border bg-white cursor-pointer hover:bg-gray-50"
+                          className="text-xs px-2 py-1 rounded-sm border border-brand-border bg-white cursor-pointer hover:bg-gray-50"
                         >
                           Nudge
                         </button>
@@ -406,7 +406,7 @@ export default function Nominate() {
                     onChange={(e) => updateFreeEmoji(i, e.target.value)}
                     placeholder="🍕"
                     maxLength={2}
-                    className="w-12 px-1 py-2 text-xl rounded-lg border border-brand-border text-center flex-shrink-0 focus:outline-none focus:ring-2 focus:ring-brand-orange"
+                    className="w-12 px-1 py-2 text-xl rounded-lg border border-brand-border text-center shrink-0 bg-white focus:outline-hidden focus:ring-2 focus:ring-brand-orange"
                   />
                   <div className="flex-1">
                     <label
@@ -421,7 +421,7 @@ export default function Nominate() {
                       value={freeTexts[i]}
                       onChange={(e) => updateFreeText(i, e.target.value)}
                       placeholder="e.g. Tony's Pizza"
-                      className="w-full px-3 py-2 text-base rounded-lg border border-brand-border focus:outline-none focus:ring-2 focus:ring-brand-orange"
+                      className="w-full px-3 py-2 text-base rounded-lg border border-brand-border bg-white focus:outline-hidden focus:ring-2 focus:ring-brand-orange"
                     />
                   </div>
                 </div>

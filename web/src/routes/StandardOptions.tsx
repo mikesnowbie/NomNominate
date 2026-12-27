@@ -85,7 +85,7 @@ export default function StandardOptions() {
           value={name}
           onChange={(e) => setName(e.target.value)}
           required
-          className="flex-1 min-w-40 px-3 py-2 text-base rounded-lg border border-brand-border focus:outline-none focus:ring-2 focus:ring-brand-orange"
+          className="flex-1 min-w-40 px-3 py-2 text-base rounded-lg border border-brand-border bg-white focus:outline-hidden focus:ring-2 focus:ring-brand-orange"
         />
         <input
           type="text"
@@ -93,7 +93,7 @@ export default function StandardOptions() {
           value={emoji}
           onChange={(e) => setEmoji(e.target.value)}
           maxLength={4}
-          className="w-24 px-3 py-2 text-base rounded-lg border border-brand-border focus:outline-none focus:ring-2 focus:ring-brand-orange"
+          className="w-24 px-3 py-2 text-base rounded-lg border border-brand-border bg-white focus:outline-hidden focus:ring-2 focus:ring-brand-orange"
         />
         <button
           type="submit"

@@ -14,8 +14,8 @@ interface HostBarProps {
   closing?: boolean;
 }
 
-const actionBtn = 'px-3 py-1.5 rounded bg-brand-orange text-white font-semibold text-sm cursor-pointer border-none hover:bg-orange-600';
-const disabledBtn = 'px-3 py-1.5 rounded bg-gray-400 text-white font-semibold text-sm cursor-not-allowed border-none';
+const actionBtn = 'px-3 py-1.5 rounded-sm bg-brand-orange text-white font-semibold text-sm cursor-pointer border-none hover:bg-orange-600';
+const disabledBtn = 'px-3 py-1.5 rounded-sm bg-gray-400 text-white font-semibold text-sm cursor-not-allowed border-none';
 
 export default function HostBar({
   sessionId,
@@ -34,7 +34,7 @@ export default function HostBar({
 }: HostBarProps) {
   return (
     <div className="bg-brand-warm border-b-2 border-orange-200 px-5 py-2.5 flex items-center gap-4 flex-wrap text-sm">
-      <span className="font-bold text-orange-700 flex-shrink-0">🎛️ Host</span>
+      <span className="font-bold text-orange-700 shrink-0">🎛️ Host</span>
 
       {phase === 'nominating' && (
         <>
