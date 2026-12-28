@@ -111,4 +111,5 @@ The main product and architecture decisions, oldest first. When a later decision
 - **Decision:** each host can start five sessions a day, and each person can add 20 nominations to a session. The security rules enforce both.
 - **Why:** the app is open to anyone with a Google account, and the database charges by use. Five sessions covers every meal in a day with room to spare.
 - **How:** each new session has to be counted in the same write, and nominations have numbered IDs.
+- **Exception:** accounts listed in `unlimitedHosts` can start any number of sessions, so development and testing never hit the limit. The list can only be changed in the Firebase console.
 - **Not covered:** the number of guests in a session, or one person using several accounts.

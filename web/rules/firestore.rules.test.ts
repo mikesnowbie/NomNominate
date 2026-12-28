@@ -125,6 +125,24 @@ describe('sessions', () => {
     await assertSucceeds(create());
   });
 
+  it('lets an unlimited host create sessions without counting them', async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), 'unlimitedHosts/host'), {})
+    );
+    await seedLimit(5, 1);
+    await assertSucceeds(create({ limit: null }));
+    await assertFails(create({ ids: ['other'], creatorUid: 'other', limit: null }));
+    await assertFails(create({ ids: ['guest'], db: hostDb('anonymous'), limit: null }));
+  });
+
+  it('stops anyone from making themselves unlimited or seeing who is', async () => {
+    const mine = doc(hostDb(), 'unlimitedHosts/host');
+    await assertFails(setDoc(mine, {}));
+    await assertFails(deleteDoc(mine));
+    await assertSucceeds(getDoc(mine));
+    await assertFails(getDoc(doc(dbFor('stranger'), 'unlimitedHosts/host')));
+  });
+
   it("stops anyone from reading or changing another host's count", async () => {
     await seedLimit(1, 1);
     const theirs = doc(dbFor('stranger'), 'hostLimits/host');

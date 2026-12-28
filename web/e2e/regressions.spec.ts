@@ -112,6 +112,11 @@ test('limits explain themselves: sessions per day and nominations per person', a
   await host.goto('/app/session/new');
   await host.getByRole('button', { name: 'Create NomNomination' }).click();
   await expect(host.getByText(/^You've started 5 NomNominations in a day, .* another after .+\.$/)).toBeVisible(T);
+
+  // A host on the unlimited list can carry on.
+  await seedDocument(`unlimitedHosts/${uid}`, { note: { stringValue: 'test' } });
+  await host.getByRole('button', { name: 'Create NomNomination' }).click();
+  await expect(host.getByRole('heading', { name: 'Your NomNomination is live!' })).toBeVisible(T);
 });
 
 test('nominations and votes are confirmed only once they are saved', async ({ newPerson }) => {

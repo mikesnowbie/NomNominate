@@ -85,7 +85,7 @@ export function countSession(
 
 /**
  * Create a session, count it toward the host's daily limit, and add the host as
- * a participant, all in one transaction.
+ * a participant, all in one transaction. Hosts in unlimitedHosts aren't counted.
  * Snapshots the creator's current standardOptions from users/{uid} as seedOptions.
  * Returns the sessionId, or throws SessionLimitError.
  */
@@ -100,20 +100,23 @@ export async function createSession(creatorUid: string, creatorNickname: string)
 
   const limitRef = doc(db, 'hostLimits', creatorUid);
   await runTransaction(db, async (transaction) => {
-    const limitSnap = await transaction.get(limitRef);
-    const limit = limitSnap.exists()
-      ? (limitSnap.data() as { windowStart: Timestamp; count: number })
-      : null;
-    const next = countSession(
-      limit && { startMs: limit.windowStart.toMillis(), count: limit.count },
-      Date.now()
-    );
+    const unlimitedSnap = await transaction.get(doc(db, 'unlimitedHosts', creatorUid));
+    if (!unlimitedSnap.exists()) {
+      const limitSnap = await transaction.get(limitRef);
+      const limit = limitSnap.exists()
+        ? (limitSnap.data() as { windowStart: Timestamp; count: number })
+        : null;
+      const next = countSession(
+        limit && { startMs: limit.windowStart.toMillis(), count: limit.count },
+        Date.now()
+      );
 
-    transaction.set(limitRef, {
-      windowStart: limit && next.startMs !== null ? limit.windowStart : serverTimestamp(),
-      count: next.count,
-      lastSessionId: sessionId,
-    });
+      transaction.set(limitRef, {
+        windowStart: limit && next.startMs !== null ? limit.windowStart : serverTimestamp(),
+        count: next.count,
+        lastSessionId: sessionId,
+      });
+    }
     transaction.set(sessionRef(db, sessionId), {
       creatorUid,
       status: 'nominating',
