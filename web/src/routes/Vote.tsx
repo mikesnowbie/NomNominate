@@ -186,7 +186,8 @@ export default function Vote() {
   // Derived state
   // ---------------------------------------------------------------------------
   const myParticipant = storedSession ? participants.get(storedSession.participantId) : undefined;
-  const hasSubmitted = myParticipant?.votesSubmitted === true;
+  // The local copy updates before the save finishes, so wait for the save too.
+  const hasSubmitted = myParticipant?.votesSubmitted === true && !submitting;
   const totalParticipants = participants.size;
   const votedCount = Array.from(participants.values()).filter((p) => p.votesSubmitted).length;
   const ballot = session?.ballot ?? [];
@@ -234,6 +235,7 @@ export default function Vote() {
     } catch (err) {
       console.error('Vote submission failed', err);
       setSubmitError('Something went wrong. Please try again.');
+    } finally {
       setSubmitting(false);
     }
   }

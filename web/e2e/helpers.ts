@@ -70,3 +70,13 @@ export async function submitVote(page: Page) {
 export async function expectVoted(page: Page) {
   await expect(page.getByRole('heading', { name: 'Your vote is in! 🗳️' })).toBeVisible(T);
 }
+
+/** Merges fields into a document in the Firestore emulator, skipping the security rules. */
+export async function seedDocument(path: string, fields: Record<string, unknown>) {
+  const mask = Object.keys(fields).map((field) => `updateMask.fieldPaths=${field}`).join('&');
+  const response = await fetch(
+    `http://127.0.0.1:8080/v1/projects/demo-nomnominate/databases/(default)/documents/${path}?${mask}`,
+    { method: 'PATCH', headers: { Authorization: 'Bearer owner' }, body: JSON.stringify({ fields }) }
+  );
+  expect(response.ok).toBe(true);
+}

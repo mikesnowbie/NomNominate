@@ -43,9 +43,9 @@ Every page already ran in the browser, so server rendering added work without ad
 
 The [security rules](../firestore.rules) and [their tests](../web/rules/firestore.rules.test.ts) are the full reference. In short:
 
-- Only a Google account can create a session.
+- Only a Google account can create a session, up to five a day.
 - Anyone signed in, including guests, can open a session if they have its ID. Only the host can list their sessions.
-- Guests can nominate only as themselves, only after joining, and only while nominations are open.
+- Guests can nominate only as themselves, only after joining, and only while nominations are open. Each person can add up to 20 per session.
 - Guests can read only their own ballot. The host's browser can read all of them, because it calculates the result.
 
 The rules don't yet limit which session fields a host can change ([issue 50](https://github.com/mikesnowbie/NomNominate/issues/50)).
@@ -64,7 +64,7 @@ The rules don't yet limit which session fields a host can change ([issue 50](htt
 | `/s/:sessionId/vote` | Vote | Guest and host |
 | `/s/:sessionId/result` | Winner and scores | Guest and host |
 
-Hosting sends every path outside `/assets` to `index.html`, so shared links and page refreshes work. Browsers check for a new version of the page on every visit, while the versioned files under `/assets` are cached for a year.
+Hosting sends every path outside `/assets` to `index.html`, so shared links and page refreshes work. Browsers check for a new version of the page on every visit, while the versioned files under `/assets` are cached for a year. The first address, `nomnominate-prod.web.app`, redirects to `nomnominate.web.app` and still handles the Google sign-in window.
 
 ## Environments and releases
 

@@ -4,6 +4,7 @@ import {
   expectNominated,
   expectVoted,
   join,
+  seedDocument,
   submitNomination,
   submitVote,
   T,
@@ -67,4 +68,82 @@ test('one option skips voting and goes straight to the result', async ({ newPers
     await expect(page.getByText('Only one option. Easy choice!')).toBeVisible();
     await expect(page.getByText(/voters? participated/)).toHaveCount(0);
   }
+});
+
+test('limits explain themselves: sessions per day and nominations per person', async ({ newPerson }) => {
+  const host = await newPerson();
+  const firstPath = await createSession(host);
+  const uid = await host.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key) ?? '{}').participantId as string,
+    `nomnominate_session_${firstPath.split('/').pop()}`
+  );
+
+  // 21 saved restaurants, one more than a person can nominate.
+  await seedDocument(`users/${uid}`, {
+    standardOptions: {
+      arrayValue: {
+        values: Array.from({ length: 21 }, (_, i) => ({
+          mapValue: { fields: { id: { stringValue: `s${i}` }, name: { stringValue: `Diner ${i}` } } },
+        })),
+      },
+    },
+  });
+  await host.goto('/app/session/new');
+  await host.getByRole('button', { name: 'Create NomNomination' }).click();
+  await expect(host.getByRole('heading', { name: 'Your NomNomination is live!' })).toBeVisible(T);
+  const secondPath = new URL((await host.locator('code').textContent())!.trim()).pathname;
+
+  await host.goto(`${secondPath}/nominate`);
+  const options = host.getByRole('button', { name: /Diner \d+$/ });
+  await expect(options).toHaveCount(21, T);
+  for (const option of await options.all()) await option.click();
+  await expect(host.getByText('You can nominate up to 20 places. Remove 1 to continue.')).toBeVisible();
+  const submit = host.getByRole('button', { name: 'Submit nominations' });
+  await expect(submit).toBeDisabled();
+  await options.first().click();
+  await submit.click();
+  await expectNominated(host);
+
+  await seedDocument(`hostLimits/${uid}`, {
+    windowStart: { timestampValue: new Date(Date.now() - 60_000).toISOString() },
+    count: { integerValue: '5' },
+    lastSessionId: { stringValue: 'old' },
+  });
+  await host.goto('/app/session/new');
+  await host.getByRole('button', { name: 'Create NomNomination' }).click();
+  await expect(host.getByText(/^You've started 5 NomNominations in a day, .* another after .+\.$/)).toBeVisible(T);
+});
+
+test('nominations and votes are confirmed only once they are saved', async ({ newPerson }) => {
+  const host = await newPerson();
+  const guest = await newPerson();
+  const sessionPath = await createSession(host);
+  await host.goto(`${sessionPath}/nominate`);
+  await submitNomination(host, 'Tacos');
+  await join(guest, sessionPath, 'TacoLover');
+
+  /** Holds the guest's writes back while they submit, then lets them through. */
+  const submitSlowly = async (button: string, confirmation: RegExp) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const writes = /Firestore\/Write\/channel/;
+    await guest.route(writes, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await guest.getByRole('button', { name: button }).click();
+    await expect(guest.getByRole('button', { name: 'Submitting…' })).toBeVisible(T);
+    // Long enough for the browser's local copy to reach the page.
+    await guest.waitForTimeout(500);
+    await expect(guest.getByRole('heading', { name: confirmation })).toBeHidden();
+    release();
+    await expect(guest.getByRole('heading', { name: confirmation })).toBeVisible(T);
+    await guest.unroute(writes);
+  };
+
+  await guest.locator('#free-text-0').fill('Pizza');
+  await submitSlowly('Submit nominations', /re in!/);
+  await host.getByRole('button', { name: 'Start voting →' }).click();
+  await expect(guest.getByRole('heading', { name: 'Cast your vote' })).toBeVisible(T);
+  await submitSlowly('Submit my vote', /Your vote is in!/);
 });

@@ -12,6 +12,6 @@ export default defineConfig({
   workers: 1,
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   use: {
-    baseURL: process.env.PROD_URL ?? 'https://nomnominate-prod.web.app',
+    baseURL: process.env.PROD_URL ?? 'https://nomnominate.web.app',
   },
 });
