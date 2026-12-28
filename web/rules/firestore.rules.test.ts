@@ -50,6 +50,24 @@ afterAll(async () => {
 });
 
 describe('sessions', () => {
+  const createAs = (provider: 'google.com' | 'anonymous', creatorUid = 'host') =>
+    setDoc(
+      doc(env.authenticatedContext('host', { firebase: { sign_in_provider: provider } }).firestore(), 'sessions/new'),
+      { creatorUid, status: 'nominating' }
+    );
+
+  it('lets a Google account create a session', async () => {
+    await assertSucceeds(createAs('google.com'));
+  });
+
+  it('stops an anonymous guest from creating a session', async () => {
+    await assertFails(createAs('anonymous'));
+  });
+
+  it('stops a host from creating a session for someone else', async () => {
+    await assertFails(createAs('google.com', 'other'));
+  });
+
   it('lets a signed-in user open a session they have the ID for', async () => {
     await assertSucceeds(getDoc(doc(dbFor('stranger'), SESSION)));
   });

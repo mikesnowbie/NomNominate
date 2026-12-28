@@ -23,6 +23,7 @@ export async function signOut(): Promise<void> {
   await firebaseSignOut(getClientAuth());
 }
 
+/** The signed-in host. Guests join anonymously and are not hosts, so they count as signed out here. */
 export interface AuthState {
   user: User | null;
   loading: boolean;
@@ -34,7 +35,7 @@ export function useAuth(): AuthState {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(getClientAuth(), async (firebaseUser) => {
-      if (firebaseUser) {
+      if (firebaseUser && !firebaseUser.isAnonymous) {
         // Create Firestore doc on first sign-in
         const db = getClientDb();
         const userRef = doc(db, 'users', firebaseUser.uid);
