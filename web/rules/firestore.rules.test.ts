@@ -100,14 +100,14 @@ describe('sessions', () => {
     await assertFails(create({ ids: ['new', 'extra'] }));
   });
 
-  it('allows the 20th session in a day and stops the 21st', async () => {
-    const windowStart = await seedLimit(19, 1);
-    await assertSucceeds(create({ limit: { windowStart, count: 20, lastSessionId: 'new' } }));
-    await assertFails(create({ ids: ['next'], limit: { windowStart, count: 21, lastSessionId: 'next' } }));
+  it('allows the fifth session in a day and stops the sixth', async () => {
+    const windowStart = await seedLimit(4, 1);
+    await assertSucceeds(create({ limit: { windowStart, count: 5, lastSessionId: 'new' } }));
+    await assertFails(create({ ids: ['next'], limit: { windowStart, count: 6, lastSessionId: 'next' } }));
   });
 
   it('stops a host from resetting or lowering the count early', async () => {
-    const windowStart = await seedLimit(20, 23);
+    const windowStart = await seedLimit(5, 23);
     await assertFails(create());
     await assertFails(create({ limit: { windowStart, count: 1, lastSessionId: 'new' } }));
     await assertFails(deleteDoc(doc(hostDb(), 'hostLimits/host')));
@@ -116,12 +116,12 @@ describe('sessions', () => {
   it('stops a host from backdating or postdating the day', async () => {
     const windowStart = Timestamp.fromMillis(Date.now() - 48 * HOUR);
     await assertFails(create({ limit: { windowStart, count: 1, lastSessionId: 'new' } }));
-    await seedLimit(5, 1);
-    await assertFails(create({ limit: { windowStart, count: 6, lastSessionId: 'new' } }));
+    await seedLimit(2, 1);
+    await assertFails(create({ limit: { windowStart, count: 3, lastSessionId: 'new' } }));
   });
 
   it('starts a new count after a day', async () => {
-    await seedLimit(20, 25);
+    await seedLimit(5, 25);
     await assertSucceeds(create());
   });
 

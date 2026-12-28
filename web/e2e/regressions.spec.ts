@@ -106,10 +106,10 @@ test('limits explain themselves: sessions per day and nominations per person', a
 
   await seedDocument(`hostLimits/${uid}`, {
     windowStart: { timestampValue: new Date(Date.now() - 60_000).toISOString() },
-    count: { integerValue: '20' },
+    count: { integerValue: '5' },
     lastSessionId: { stringValue: 'old' },
   });
   await host.goto('/app/session/new');
   await host.getByRole('button', { name: 'Create NomNomination' }).click();
-  await expect(host.getByText(/^You've started 20 NomNominations in a day, .* another after .+\.$/)).toBeVisible(T);
+  await expect(host.getByText(/^You've started 5 NomNominations in a day, .* another after .+\.$/)).toBeVisible(T);
 });

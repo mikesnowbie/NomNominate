@@ -50,7 +50,7 @@ interface UserDoc {
 // ---------------------------------------------------------------------------
 
 /** Enforced by firestore.rules (hostLimits). Keep the two in step. */
-export const MAX_SESSIONS_PER_DAY = 20;
+export const MAX_SESSIONS_PER_DAY = 5;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Thrown when a host has used up the day's sessions. */
