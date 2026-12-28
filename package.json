@@ -12,7 +12,7 @@
     "test:e2e": "npm run test:e2e -w web",
     "lint": "npm run lint -w web",
     "typecheck": "npm run typecheck -w web",
-    "emulators": "npx firebase-tools emulators:start"
+    "emulators": "firebase emulators:start --only auth,firestore --project demo-nomnominate"
   },
   "devDependencies": {
     "firebase-tools": "^16.0.1"

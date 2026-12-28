@@ -419,11 +419,11 @@ green (first green pipeline since 2026-06-28). U9 partially complete:
 - [x] Manual production verification by owner — full decision loop completed on
       nomnominate-prod.web.app; **production worked correctly for the first time**,
       including the historically-failing lobby "Share this link" screen.
-- [ ] **QUEUED (next session): Cloud Functions cleanup** — required for R4. Run when no
+- [x] **Cloud Functions cleanup (done 2026-12-26, see the update below)** — required for R4. Run when no
       session is live:
       `firebase functions:delete narrowBallot confirmBallot tabulateResults healthCheck --region us-east1 --project nomnominate-prod --force`
       then confirm `firebase functions:list --project nomnominate-prod` shows zero.
-- [ ] **QUEUED (next session): review decision gates** (from the PR #2 review, owner
+- [x] **Review decision gates (settled 2026-12-26, see the update below)** (from the PR #2 review, owner
       judgment; all safe to defer or decline for a family app):
       1. Tighten nominations create rule: `request.resource.data.submittedBy == [request.auth.uid]`
          (+ participant-existence check) — blocks nomination-count inflation.
@@ -431,3 +431,10 @@ green (first green pipeline since 2026-06-28). U9 partially complete:
          — stops anonymous enumeration of all sessions (Dashboard query still works).
       3. Decide whether `onSnapshot` listeners get error callbacks (a "connection lost"
          banner) — today a stream error leaves the UI silently stale (parity with old app).
+
+## Update (2026-12-26)
+
+- All the old Cloud Functions are deleted. There were five: the four listed above, and the
+  server for the old Next.js version.
+- Items 1 and 2 of the review decision gates are done, in pull request 12.
+- Item 3, the "connection lost" message, is now issue 35.

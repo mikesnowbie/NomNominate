@@ -10,6 +10,10 @@ execution: code
 
 # NomNominate Remaining Roadmap
 
+> **Update (2026-12-28):** this plan is a record of the original roadmap. Open work is now
+> tracked in [GitHub Issues](https://github.com/mikesnowbie/NomNominate/issues). The paths
+> below are from the old Next.js version.
+
 ## Goal Capsule
 
 - **Objective:** Complete NomNominate from a functional prototype to a polished, shareable app for the family — covering the Phase 1 branding pass, Phase 2 restaurant logo enrichment, and Phase 3 edge-case hardening and delight moments.

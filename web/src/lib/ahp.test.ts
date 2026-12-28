@@ -1,5 +1,5 @@
 /**
- * AHP unit tests covering the worked examples in 03-ahp-method.md §7–8.
+ * AHP unit tests covering the worked examples in docs/ahp-method.md §7–8.
  *
  * Test vectors:
  *  1. 3-option worked example (T/P/S) — priority vector, CR, voter weight.
@@ -37,7 +37,7 @@ function expectClose(actual: number[], expected: number[], tol = TOL) {
 
 // ─── 1. Worked example: T > P > S ─────────────────────────────────────────────
 //
-// From 03-ahp-method.md §7:
+// From docs/ahp-method.md §7:
 //   T moderately over P (3), T strongly over S (5), P moderately over S (3).
 //
 // pairKey encoding (lexicographic sort: P < S < T):

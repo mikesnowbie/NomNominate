@@ -29,7 +29,7 @@ service cloud.firestore {
       // and write ballot/proposedBallot/result/status/phaseChangedAt here.
       // A creator can only tamper with their own session's outcome — accepted
       // for a family/friends decision toy. Field-level update restrictions
-      // are deferred hardening (see design/07-decisions-log.md).
+      // are deferred hardening (see docs/decisions.md 15).
       allow update: if request.auth != null
                     && resource.data.creatorUid == request.auth.uid;
 
