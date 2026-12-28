@@ -113,3 +113,37 @@ test('limits explain themselves: sessions per day and nominations per person', a
   await host.getByRole('button', { name: 'Create NomNomination' }).click();
   await expect(host.getByText(/^You've started 5 NomNominations in a day, .* another after .+\.$/)).toBeVisible(T);
 });
+
+test('nominations and votes are confirmed only once they are saved', async ({ newPerson }) => {
+  const host = await newPerson();
+  const guest = await newPerson();
+  const sessionPath = await createSession(host);
+  await host.goto(`${sessionPath}/nominate`);
+  await submitNomination(host, 'Tacos');
+  await join(guest, sessionPath, 'TacoLover');
+
+  /** Holds the guest's writes back while they submit, then lets them through. */
+  const submitSlowly = async (button: string, confirmation: RegExp) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const writes = /Firestore\/Write\/channel/;
+    await guest.route(writes, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await guest.getByRole('button', { name: button }).click();
+    await expect(guest.getByRole('button', { name: 'Submitting…' })).toBeVisible(T);
+    // Long enough for the browser's local copy to reach the page.
+    await guest.waitForTimeout(500);
+    await expect(guest.getByRole('heading', { name: confirmation })).toBeHidden();
+    release();
+    await expect(guest.getByRole('heading', { name: confirmation })).toBeVisible(T);
+    await guest.unroute(writes);
+  };
+
+  await guest.locator('#free-text-0').fill('Pizza');
+  await submitSlowly('Submit nominations', /re in!/);
+  await host.getByRole('button', { name: 'Start voting →' }).click();
+  await expect(guest.getByRole('heading', { name: 'Cast your vote' })).toBeVisible(T);
+  await submitSlowly('Submit my vote', /Your vote is in!/);
+});

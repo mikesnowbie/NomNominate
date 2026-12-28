@@ -139,7 +139,8 @@ export default function Nominate() {
   // Derived state
   // ---------------------------------------------------------------------------
   const myParticipant = storedSession ? participants.get(storedSession.participantId) : undefined;
-  const hasSubmitted = myParticipant?.nominationsSubmitted === true;
+  // The local copy updates before the save finishes, so wait for the save too.
+  const hasSubmitted = myParticipant?.nominationsSubmitted === true && !submitting;
   const totalParticipants = participants.size;
   const submittedCount = Array.from(participants.values()).filter((p) => p.nominationsSubmitted).length;
   const nominationCount = selectedSeeds.size + freeTexts.filter((t) => t.trim()).length;
@@ -206,6 +207,7 @@ export default function Nominate() {
     } catch (err) {
       console.error('Submission failed', err);
       setSubmitError('Something went wrong. Please try again.');
+    } finally {
       setSubmitting(false);
     }
   }
