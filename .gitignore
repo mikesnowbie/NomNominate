@@ -1,10 +1,10 @@
-# --- Design docs (kept local, per project decision) ---
+# --- Design notes (kept local; the published docs are in docs/) ---
 design/
 
 # --- Firebase / secrets ---
 .firebase/
 # NOTE: .firebaserc is intentionally committed — project IDs are not secrets
-# and CI/CD needs them. See 01-architecture.md §Environments.
+# and CI/CD needs them. See docs/architecture.md.
 firebase-debug.log*
 firestore-debug.log*
 ui-debug.log*

@@ -2,11 +2,11 @@
  * Pure, framework-free AHP math module.
  *
  * Implements the single-level Analytic Hierarchy Process as specified in
- * 03-ahp-method.md: geometric-mean priority vectors, Saaty consistency ratios,
+ * docs/ahp-method.md: geometric-mean priority vectors, Saaty consistency ratios,
  * CR-based voter down-weighting, and weighted geometric-mean group aggregation.
  *
- * Runs identically in the browser (client-side CR preview) and in Cloud
- * Functions (authoritative tabulation). No runtime dependencies.
+ * Runs in each voter's browser (live CR label) and in the host's browser
+ * (final tabulation). No runtime dependencies.
  */
 
 /** Saaty Random Index lookup (n → RI). */
@@ -127,7 +127,7 @@ export function computeConsistencyRatio(
  * CR = 0.20 → w = 0.5; CR = 0.40 → w = 0.25.
  * CR ≤ 0    → w = 1 (degenerate case: n ≤ 2 or perfectly consistent).
  *
- * See 03-ahp-method.md §4 and decision D13.
+ * See docs/ahp-method.md §4 and docs/decisions.md 13.
  */
 export function voterWeight(cr: number): number {
   if (cr <= 0) return 1;
@@ -168,7 +168,7 @@ export function processVoterBallot(
  * When all voters are consistent (w_v = 1), reduces to the plain geometric mean.
  * Returns normalized scores aligned with optionIds order.
  *
- * See 03-ahp-method.md §5 and decision D13.
+ * See docs/ahp-method.md §5 and docs/decisions.md 13.
  */
 export function aggregateGroup(
   optionIds: string[],

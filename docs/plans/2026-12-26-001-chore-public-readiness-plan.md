@@ -29,7 +29,7 @@ emulator smoke test all pass. The live site responds.
 | Family details | No family names in tracked files, commit messages, or PR text. | None |
 | `.firebaserc` and web config | Holds only the project ID, which is public by design. | None |
 | Firestore rules | Any anonymous user can list every session, then read its nicknames and nominations. A participant can also forge `submittedBy`. | U3, before going public |
-| Cloud Functions | Four retired functions were queued for deletion in July. Not confirmed deleted. | U3, owner |
+| Cloud Functions | Four retired functions were queued for deletion in July. The audit found five. All are now deleted. | U3, owner |
 | AI workflows | No `pull_request_target`. The Claude action checks for write access itself. Actions are not pinned to SHAs, and nothing in our YAML restricts who triggers a run. | U2 |
 | Deploy workflow | No `permissions` block. The service account secret is pasted into a shell script. Docs-only merges redeploy production. | U2 |
 | Dependencies | `npm audit --omit=dev` reports 8 advisories, including one critical and `react-router` at high. | U2 |
@@ -138,6 +138,9 @@ and U8 stopped working when its logo host went away. Draft list:
 | Add limits on session creation and nominations | enhancement, roadmap, phase-3 | Phase 3 |
 | Let an anonymous voter upgrade to a Google account | enhancement, roadmap, phase-3 | Phase 3 |
 | Items from the owner's own bug and change list | to assign | to assign |
+
+**Update (2026-12-28):** this draft was replaced by a review of every past plan against the
+app. The agreed list is in GitHub as issues 21 to 52.
 
 Each issue gets a description and acceptance criteria. The owner approves the full text
 before anything is created. The June roadmap plan then gets a pointer to the issues.
