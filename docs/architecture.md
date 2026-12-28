@@ -43,7 +43,7 @@ Every page already ran in the browser, so server rendering added work without ad
 
 The [security rules](../firestore.rules) and [their tests](../web/rules/firestore.rules.test.ts) are the full reference. In short:
 
-- Only a Google account can create a session, up to five a day.
+- Only a Google account can create a session, up to five a day. Accounts listed in `unlimitedHosts` have no limit, and only the project owner can add one.
 - Anyone signed in, including guests, can open a session if they have its ID. Only the host can list their sessions.
 - Guests can nominate only as themselves, only after joining, and only while nominations are open. Each person can add up to 20 per session.
 - Guests can read only their own ballot. The host's browser can read all of them, because it calculates the result.

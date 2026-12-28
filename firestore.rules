@@ -32,6 +32,14 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ── unlimitedHosts ────────────────────────────────────────────────────────
+    // Hosts with no daily limit, one empty document per uid. Added by hand in
+    // the Firebase console, so nobody can add themselves.
+    match /unlimitedHosts/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+
     // ── sessions ──────────────────────────────────────────────────────────────
     match /sessions/{sid} {
       // Anyone authenticated (including anonymous) may read a session they have
@@ -43,11 +51,12 @@ service cloud.firestore {
 
       // Hosting needs a Google account; guests are anonymous. creatorUid must
       // match the host's uid, and the host's daily count must name this session,
-      // so each one is counted.
+      // so each one is counted, unless the host has no limit.
       allow create: if request.auth != null
                     && request.auth.token.firebase.sign_in_provider == 'google.com'
                     && request.resource.data.creatorUid == request.auth.uid
-                    && getAfter(/databases/$(database)/documents/hostLimits/$(request.auth.uid)).data.lastSessionId == sid;
+                    && (exists(/databases/$(database)/documents/unlimitedHosts/$(request.auth.uid))
+                        || getAfter(/databases/$(database)/documents/hostLimits/$(request.auth.uid)).data.lastSessionId == sid);
 
       // Only the creator may update session-level fields. This is the trust
       // model for client-side orchestration: ballot narrowing, ballot
