@@ -8,7 +8,7 @@ import {
 } from 'firebase/firestore';
 import { getClientDb } from '@/lib/firebase';
 import { narrowBallot } from '@/lib/orchestration';
-import { submitNominations, type NominationInput } from '@/lib/nominations';
+import { MAX_NOMINATIONS, submitNominations, type NominationInput } from '@/lib/nominations';
 import { useHeartbeat, isAway } from '@/lib/hooks/useHeartbeat';
 import { useStoredSession } from '@/lib/hooks/useStoredSession';
 import { clearStoredSession } from '@/lib/storage';
@@ -142,7 +142,9 @@ export default function Nominate() {
   const hasSubmitted = myParticipant?.nominationsSubmitted === true;
   const totalParticipants = participants.size;
   const submittedCount = Array.from(participants.values()).filter((p) => p.nominationsSubmitted).length;
-  const hasAnyNomination = selectedSeeds.size > 0 || freeTexts.some((t) => t.trim().length > 0);
+  const nominationCount = selectedSeeds.size + freeTexts.filter((t) => t.trim()).length;
+  const tooMany = nominationCount > MAX_NOMINATIONS;
+  const canSubmit = nominationCount > 0 && !tooMany && !submitting;
   const isCreator = storedSession?.participantId === session?.creatorUid;
 
   // ---------------------------------------------------------------------------
@@ -429,13 +431,18 @@ export default function Nominate() {
             </div>
           </section>
 
+          {tooMany && (
+            <p className="text-red-600 text-sm">
+              You can nominate up to {MAX_NOMINATIONS} places. Remove {nominationCount - MAX_NOMINATIONS} to continue.
+            </p>
+          )}
           {submitError && <p className="text-red-600 text-sm">{submitError}</p>}
 
           <button
             type="submit"
-            disabled={!hasAnyNomination || submitting}
+            disabled={!canSubmit}
             className={`w-full py-3 rounded-xl font-bold text-white transition-colors ${
-              !hasAnyNomination || submitting
+              !canSubmit
                 ? 'bg-gray-300 cursor-not-allowed'
                 : 'bg-brand-orange hover:bg-orange-600 cursor-pointer'
             }`}

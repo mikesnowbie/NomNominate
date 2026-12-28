@@ -105,3 +105,10 @@ The main product and architecture decisions, oldest first. When a later decision
 
 - **Decision:** only a Google account can create a session, only the host can list their sessions, and guests can nominate only as themselves.
 - **Why:** publishing the code invites strangers to a live app. Before this, any guest could list every session or submit nominations under someone else's ID.
+
+### 18. Limit how much one person can create
+
+- **Decision:** each host can start 20 sessions a day, and each person can add 20 nominations to a session. The security rules enforce both.
+- **Why:** the app is open to anyone with a Google account, and the database charges by use. The limits are well above what a real group needs.
+- **How:** each new session has to be counted in the same write, and nominations have numbered IDs.
+- **Not covered:** the number of guests in a session, or one person using several accounts.

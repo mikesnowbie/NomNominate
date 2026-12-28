@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthContext } from '@/components/AuthProvider';
-import { createSession } from '@/lib/sessions';
+import { createSession, MAX_SESSIONS_PER_DAY, SessionLimitError } from '@/lib/sessions';
 import { setStoredSession } from '@/lib/storage';
 
 export default function SessionNew() {
@@ -29,7 +29,11 @@ export default function SessionNew() {
       navigate(`/app/session/${sessionId}`);
     } catch (err) {
       console.error('Failed to create NomNomination', err);
-      setError('Something went wrong. Please try again.');
+      setError(
+        err instanceof SessionLimitError
+          ? `You've started ${MAX_SESSIONS_PER_DAY} NomNominations in a day, which is the limit. You can start another after ${err.retryAt.toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' })}.`
+          : 'Something went wrong. Please try again.'
+      );
       setCreating(false);
     }
   }

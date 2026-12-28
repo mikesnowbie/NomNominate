@@ -4,9 +4,8 @@
 
 import {
   doc,
-  setDoc,
-  updateDoc,
   serverTimestamp,
+  writeBatch,
 } from 'firebase/firestore';
 import { getClientDb } from '@/lib/firebase';
 
@@ -33,6 +32,9 @@ export interface NominationInput {
   source: 'seed' | 'freeText';
 }
 
+/** Per person, per session. Enforced by firestore.rules. Keep the two in step. */
+export const MAX_NOMINATIONS = 20;
+
 // ---------------------------------------------------------------------------
 // Write nominations + mark participant as submitted
 // ---------------------------------------------------------------------------
@@ -44,10 +46,9 @@ export async function submitNominations(
 ): Promise<void> {
   const db = getClientDb();
 
-  // Write each nomination as a separate doc
-  const writes = nominations.map((nom) => {
-    const nominationId = crypto.randomUUID();
-    const nominationDoc = doc(db, 'sessions', sessionId, 'nominations', nominationId);
+  // All or nothing, so a failed attempt can simply be retried.
+  const batch = writeBatch(db);
+  nominations.forEach((nom, i) => {
     const data: Record<string, unknown> = {
       text: nom.text,
       normalizedKey: normalizeKey(nom.text),
@@ -58,14 +59,11 @@ export async function submitNominations(
     if (nom.emoji) {
       data.emoji = nom.emoji;
     }
-    return setDoc(nominationDoc, data);
+    // The numbered ID is what limits how many nominations each person can add.
+    batch.set(doc(db, 'sessions', sessionId, 'nominations', `${participantId}_${i}`), data);
   });
-
-  await Promise.all(writes);
-
-  // Mark participant as submitted
-  await updateDoc(
-    doc(db, 'sessions', sessionId, 'participants', participantId),
-    { nominationsSubmitted: true }
-  );
+  batch.update(doc(db, 'sessions', sessionId, 'participants', participantId), {
+    nominationsSubmitted: true,
+  });
+  await batch.commit();
 }

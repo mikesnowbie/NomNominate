@@ -8,13 +8,17 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
   query,
+  serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 
 let env: RulesTestEnvironment;
@@ -50,22 +54,83 @@ afterAll(async () => {
 });
 
 describe('sessions', () => {
-  const createAs = (provider: 'google.com' | 'anonymous', creatorUid = 'host') =>
-    setDoc(
-      doc(env.authenticatedContext('host', { firebase: { sign_in_provider: provider } }).firestore(), 'sessions/new'),
-      { creatorUid, status: 'nominating' }
+  const HOUR = 60 * 60 * 1000;
+  const hostDb = (provider = 'google.com') =>
+    env.authenticatedContext('host', { firebase: { sign_in_provider: provider } }).firestore();
+
+  /** Creates sessions the way the app does: together with the host's daily count. */
+  const create = ({
+    db = hostDb(),
+    creatorUid = 'host',
+    ids = ['new'],
+    limit = { windowStart: serverTimestamp(), count: 1, lastSessionId: 'new' } as object | null,
+  } = {}) => {
+    const batch = writeBatch(db);
+    if (limit) batch.set(doc(db, 'hostLimits/host'), limit);
+    for (const id of ids) batch.set(doc(db, `sessions/${id}`), { creatorUid, status: 'nominating' });
+    return batch.commit();
+  };
+
+  /** Records earlier sessions, with the day starting the given number of hours ago. */
+  const seedLimit = async (count: number, hoursAgo: number) => {
+    const windowStart = Timestamp.fromMillis(Date.now() - hoursAgo * HOUR);
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), 'hostLimits/host'), { windowStart, count, lastSessionId: 'old' })
     );
+    return windowStart;
+  };
 
   it('lets a Google account create a session', async () => {
-    await assertSucceeds(createAs('google.com'));
+    await assertSucceeds(create());
   });
 
   it('stops an anonymous guest from creating a session', async () => {
-    await assertFails(createAs('anonymous'));
+    await assertFails(create({ db: hostDb('anonymous') }));
   });
 
   it('stops a host from creating a session for someone else', async () => {
-    await assertFails(createAs('google.com', 'other'));
+    await assertFails(create({ creatorUid: 'other' }));
+  });
+
+  it('stops a session that is not counted', async () => {
+    await assertFails(create({ limit: null }));
+  });
+
+  it('stops two sessions that are counted as one', async () => {
+    await assertFails(create({ ids: ['new', 'extra'] }));
+  });
+
+  it('allows the 20th session in a day and stops the 21st', async () => {
+    const windowStart = await seedLimit(19, 1);
+    await assertSucceeds(create({ limit: { windowStart, count: 20, lastSessionId: 'new' } }));
+    await assertFails(create({ ids: ['next'], limit: { windowStart, count: 21, lastSessionId: 'next' } }));
+  });
+
+  it('stops a host from resetting or lowering the count early', async () => {
+    const windowStart = await seedLimit(20, 23);
+    await assertFails(create());
+    await assertFails(create({ limit: { windowStart, count: 1, lastSessionId: 'new' } }));
+    await assertFails(deleteDoc(doc(hostDb(), 'hostLimits/host')));
+  });
+
+  it('stops a host from backdating or postdating the day', async () => {
+    const windowStart = Timestamp.fromMillis(Date.now() - 48 * HOUR);
+    await assertFails(create({ limit: { windowStart, count: 1, lastSessionId: 'new' } }));
+    await seedLimit(5, 1);
+    await assertFails(create({ limit: { windowStart, count: 6, lastSessionId: 'new' } }));
+  });
+
+  it('starts a new count after a day', async () => {
+    await seedLimit(20, 25);
+    await assertSucceeds(create());
+  });
+
+  it("stops anyone from reading or changing another host's count", async () => {
+    await seedLimit(1, 1);
+    const theirs = doc(dbFor('stranger'), 'hostLimits/host');
+    await assertFails(getDoc(theirs));
+    await assertFails(setDoc(theirs, { windowStart: serverTimestamp(), count: 1, lastSessionId: 'x' }));
+    await assertSucceeds(getDoc(doc(hostDb(), 'hostLimits/host')));
   });
 
   it('lets a signed-in user open a session they have the ID for', async () => {
@@ -92,7 +157,7 @@ describe('sessions', () => {
 });
 
 describe('nominations', () => {
-  const ref = (uid: string) => doc(dbFor(uid), `${SESSION}/nominations/n1`);
+  const ref = (uid: string, id = `${uid}_0`) => doc(dbFor(uid), `${SESSION}/nominations/${id}`);
 
   it('lets a participant nominate as themselves', async () => {
     await assertSucceeds(setDoc(ref('voter'), nomination(['voter'])));
@@ -108,6 +173,22 @@ describe('nominations', () => {
 
   it('stops nominations from someone who has not joined', async () => {
     await assertFails(setDoc(ref('stranger'), nomination(['stranger'])));
+  });
+
+  it('allows 20 nominations per person and stops the 21st', async () => {
+    const db = dbFor('voter');
+    const batch = writeBatch(db);
+    for (let i = 0; i < 20; i++) {
+      batch.set(doc(db, `${SESSION}/nominations/voter_${i}`), nomination(['voter']));
+    }
+    await assertSucceeds(batch.commit());
+    await assertFails(setDoc(ref('voter', 'voter_20'), nomination(['voter'])));
+  });
+
+  it('stops nominations that dodge the limit with another ID', async () => {
+    for (const id of ['n1', 'creator_0', 'voter_', 'voter_00', 'voter_-1', 'xvoter_0', 'voter_0x']) {
+      await assertFails(setDoc(ref('voter', id), nomination(['voter'])));
+    }
   });
 
   it('stops nominations once voting has started', async () => {

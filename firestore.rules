@@ -8,6 +8,30 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
 
+    // ── hostLimits ────────────────────────────────────────────────────────────
+    // Counts the sessions a host starts: at most 20 a day. Creating a session
+    // requires counting it in the same write (see sessions below). Keep the
+    // limit in step with MAX_SESSIONS_PER_DAY in web/src/lib/sessions.ts.
+    match /hostLimits/{uid} {
+      function startsNewDay() {
+        return request.resource.data.windowStart == request.time
+               && request.resource.data.count == 1;
+      }
+      function addsOne() {
+        return request.resource.data.windowStart == resource.data.windowStart
+               && request.resource.data.count == resource.data.count + 1
+               && request.resource.data.count <= 20;
+      }
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid
+                    && startsNewDay();
+      allow update: if request.auth != null && request.auth.uid == uid
+                    && (addsOne()
+                        || (startsNewDay()
+                            && request.time >= resource.data.windowStart + duration.value(24, 'h')));
+      allow delete: if false;
+    }
+
     // ── sessions ──────────────────────────────────────────────────────────────
     match /sessions/{sid} {
       // Anyone authenticated (including anonymous) may read a session they have
@@ -18,10 +42,12 @@ service cloud.firestore {
                   && resource.data.creatorUid == request.auth.uid;
 
       // Hosting needs a Google account; guests are anonymous. creatorUid must
-      // match the host's uid.
+      // match the host's uid, and the host's daily count must name this session,
+      // so each one is counted.
       allow create: if request.auth != null
                     && request.auth.token.firebase.sign_in_provider == 'google.com'
-                    && request.resource.data.creatorUid == request.auth.uid;
+                    && request.resource.data.creatorUid == request.auth.uid
+                    && getAfter(/databases/$(database)/documents/hostLimits/$(request.auth.uid)).data.lastSessionId == sid;
 
       // Only the creator may update session-level fields. This is the trust
       // model for client-side orchestration: ballot narrowing, ballot
@@ -48,8 +74,11 @@ service cloud.firestore {
         allow read: if request.auth != null;
         // A joined participant may nominate, only as themselves, during the
         // nominating phase. submittedBy feeds the nomination count and tie-breaks.
+        // IDs run from {uid}_0 to {uid}_19, which limits each person to 20. Keep
+        // that in step with MAX_NOMINATIONS in web/src/lib/nominations.ts.
         allow create: if request.auth != null
                       && request.resource.data.submittedBy == [request.auth.uid]
+                      && nid.matches(request.auth.uid + '_(1?[0-9])')
                       && exists(/databases/$(database)/documents/sessions/$(sid)/participants/$(request.auth.uid))
                       && get(/databases/$(database)/documents/sessions/$(sid)).data.status == 'nominating';
         // No updates or deletes from the client.
