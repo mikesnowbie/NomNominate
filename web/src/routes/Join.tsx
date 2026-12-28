@@ -18,6 +18,14 @@ import {
 import { getClientAuth, getClientDb } from '@/lib/firebase';
 import { getStoredSession, setStoredSession } from '@/lib/storage';
 
+/** Restores the stored session from this person's participant record, if they have one. */
+async function restoreParticipant(sessionId: string, uid: string): Promise<boolean> {
+  const snap = await getDoc(doc(getClientDb(), 'sessions', sessionId, 'participants', uid));
+  if (!snap.exists()) return false;
+  setStoredSession({ sessionId, participantId: uid, nickname: snap.data().nickname });
+  return true;
+}
+
 export default function Join() {
   const params = useParams<{ sessionId: string }>();
   const sessionId = params.sessionId ?? '';
@@ -28,6 +36,7 @@ export default function Join() {
   const [nickname, setNickname] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
+  const [checkedUid, setCheckedUid] = useState<string | null>(null);
 
   // 1. Sign in anonymously
   useEffect(() => {
@@ -48,14 +57,31 @@ export default function Join() {
     return unsub;
   }, []);
 
-  // 2. Once auth is ready, check localStorage for a prior join
+  // 2. Once auth is ready, send anyone who already joined back to their place.
+  // The browser may have lost its stored session, or this may be the host on
+  // another device, so the participant record decides, not localStorage alone.
   useEffect(() => {
-    if (!authReady || !authUser) return;
-    const stored = getStoredSession(sessionId);
-    if (stored && stored.participantId === authUser.uid) {
-      navigate(`/s/${sessionId}/nominate`, { replace: true });
+    if (!authUser) return;
+    const { uid } = authUser;
+    const resume = () => navigate(`/s/${sessionId}/nominate`, { replace: true });
+
+    if (getStoredSession(sessionId)?.participantId === uid) {
+      resume();
+      return;
     }
-  }, [authReady, authUser, sessionId, navigate]);
+
+    let cancelled = false;
+    restoreParticipant(sessionId, uid)
+      .catch(() => false) // Show the form; handleJoin checks again before writing.
+      .then((restored) => {
+        if (cancelled) return;
+        if (restored) resume();
+        else setCheckedUid(uid);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser, sessionId, navigate]);
 
   async function handleJoin(e: React.FormEvent) {
     e.preventDefault();
@@ -96,6 +122,12 @@ export default function Join() {
         return;
       }
 
+      // Never overwrite an existing record: it holds this person's progress.
+      if (await restoreParticipant(sessionId, authUser.uid)) {
+        navigate(`/s/${sessionId}/nominate`, { replace: true });
+        return;
+      }
+
       // Check nickname uniqueness (case-insensitive)
       const lowerNickname = trimmed.toLowerCase();
       const q = query(
@@ -104,12 +136,9 @@ export default function Join() {
       );
       const snap = await getDocs(q);
       if (!snap.empty) {
-        const isSelf = snap.docs.some((d) => d.id === authUser.uid);
-        if (!isSelf) {
-          setError('That nickname is already taken. Pick another!');
-          setJoining(false);
-          return;
-        }
+        setError('That nickname is already taken. Pick another!');
+        setJoining(false);
+        return;
       }
 
       await setDoc(
@@ -144,7 +173,7 @@ export default function Join() {
     }
   }
 
-  if (!authReady) {
+  if (!authReady || (authUser && checkedUid !== authUser.uid)) {
     return (
       <main className="p-8">
         <p className="text-brand-muted">Connecting…</p>

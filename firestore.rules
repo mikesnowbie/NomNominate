@@ -17,8 +17,10 @@ service cloud.firestore {
       allow list: if request.auth != null
                   && resource.data.creatorUid == request.auth.uid;
 
-      // Only the creator may create a session; creatorUid must match their uid.
+      // Hosting needs a Google account; guests are anonymous. creatorUid must
+      // match the host's uid.
       allow create: if request.auth != null
+                    && request.auth.token.firebase.sign_in_provider == 'google.com'
                     && request.resource.data.creatorUid == request.auth.uid;
 
       // Only the creator may update session-level fields. This is the trust

@@ -18,3 +18,21 @@ test('production SPA boots: / redirects to /app and the dashboard shell renders'
 
   expect(consoleErrors, `console errors during boot:\n${consoleErrors.join('\n')}`).toHaveLength(0);
 });
+
+test('pages are always revalidated and hashed files are cached for good', async ({ page, request }) => {
+  const cacheControl = async (path: string) => (await request.get(path)).headers()['cache-control'];
+
+  await page.goto('/');
+  const script = await page.locator('script[src^="/assets/"]').first().getAttribute('src');
+  expect(script).toBeTruthy();
+
+  // Retried because a new release can take a moment to reach every edge server.
+  await expect(async () => {
+    for (const path of ['/', '/index.html', '/app', '/s/any-session/vote']) {
+      expect(await cacheControl(path), path).toBe('no-cache');
+    }
+    expect(await cacheControl(script!)).toContain('max-age=31536000');
+    // A missing script must not come back as the HTML page.
+    expect((await request.get('/assets/does-not-exist.js')).status()).toBe(404);
+  }).toPass({ timeout: 30_000 });
+});

@@ -24,6 +24,7 @@ interface SessionData {
   creatorUid: string;
   voterCount?: number;
   tieBreakMethod?: string;
+  notes?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -248,8 +249,11 @@ export default function Result() {
             })}
           </div>
 
-          {/* Voter count */}
-          {session.voterCount !== undefined && (
+          {/* Voter count, or why there was no vote */}
+          {session.notes && (
+            <p className="text-sm text-brand-muted text-center mt-2">{session.notes}</p>
+          )}
+          {!session.notes && session.voterCount !== undefined && (
             <p className="text-sm text-brand-muted text-center mt-2">
               {session.voterCount} voter{session.voterCount === 1 ? '' : 's'} participated
             </p>
