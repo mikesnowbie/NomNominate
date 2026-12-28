@@ -36,3 +36,13 @@ test('pages are always revalidated and hashed files are cached for good', async 
     expect((await request.get('/assets/does-not-exist.js')).status()).toBe(404);
   }).toPass({ timeout: 30_000 });
 });
+
+test('the old address sends shared links to the new one', async ({ request }) => {
+  await expect(async () => {
+    for (const path of ['/', '/s/any-session/vote']) {
+      const response = await request.get(`https://nomnominate-prod.web.app${path}`, { maxRedirects: 0 });
+      expect(response.status(), path).toBe(301);
+      expect(response.headers()['location']).toBe(`https://nomnominate.web.app${path}`);
+    }
+  }).toPass({ timeout: 30_000 });
+});

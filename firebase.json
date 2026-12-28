@@ -1,24 +1,38 @@
 {
-  "hosting": {
-    "public": "web/dist",
-    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
-    "rewrites": [
-      {
-        "source": "!/assets/**",
-        "destination": "/index.html"
-      }
-    ],
-    "headers": [
-      {
-        "source": "!/assets/**",
-        "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
-      },
-      {
-        "source": "/assets/**",
-        "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
-      }
-    ]
-  },
+  "hosting": [
+    {
+      "site": "nomnominate",
+      "public": "web/dist",
+      "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+      "rewrites": [
+        {
+          "source": "!/assets/**",
+          "destination": "/index.html"
+        }
+      ],
+      "headers": [
+        {
+          "source": "!/assets/**",
+          "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+        },
+        {
+          "source": "/assets/**",
+          "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+        }
+      ]
+    },
+    {
+      "site": "nomnominate-prod",
+      "redirects": [
+        { "source": "/", "destination": "https://nomnominate.web.app/", "type": 301 },
+        {
+          "source": "/:path*",
+          "destination": "https://nomnominate.web.app/:path",
+          "type": 301
+        }
+      ]
+    }
+  ],
   "firestore": {
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"

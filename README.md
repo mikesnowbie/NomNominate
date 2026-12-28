@@ -4,7 +4,7 @@
 
 "Where do you want to eat?" "I don't care." NomNominate settles it with the [Analytic Hierarchy Process](docs/ahp-method.md) (AHP), a decision method normally used for much bigger choices than tacos or pizza. The joke is the overkill. The math is real, and it's tested.
 
-**Try it:** [nomnominate-prod.web.app](https://nomnominate-prod.web.app). Hosts sign in with Google. Everyone else joins from a link or QR code with just a nickname.
+**Try it:** [nomnominate.web.app](https://nomnominate.web.app). Hosts sign in with Google. Everyone else joins from a link or QR code with just a nickname.
 
 > **Status: work in progress.** You can run a full decision from start to finish today. Some parts are rough or missing, and they're [listed below](#whats-not-finished).
 
