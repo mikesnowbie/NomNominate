@@ -82,9 +82,10 @@ describe('confirmBallot guards', () => {
 
   it('writes ballot + voting status when valid', async () => {
     mocks.getDocFromServer.mockResolvedValue(sessionSnap({ ballotConfirmPending: true }));
-    await confirmBallot('s1', [OPTION]);
+    const two = [OPTION, { ...OPTION, id: 'b', name: 'Pizza' }];
+    await confirmBallot('s1', two);
     expect(mocks.updateDoc).toHaveBeenCalledWith('session-ref', {
-      ballot: [OPTION],
+      ballot: two,
       ballotConfirmPending: false,
       status: 'voting',
       phaseChangedAt: 'TS',
@@ -114,7 +115,7 @@ describe('tabulateResults edge paths', () => {
       status: 'results',
       result: [{ ...OPTION, score: 1.0 }],
       voterCount: 0,
-      notes: 'Only one option — easy choice!',
+      notes: 'Only one option. Easy choice!',
       phaseChangedAt: 'TS',
     });
   });
@@ -154,6 +155,43 @@ describe('tabulateResults edge paths', () => {
   });
 });
 
+describe('one-option ballots skip voting', () => {
+  const settled = {
+    status: 'results',
+    voterCount: 0,
+    notes: 'Only one option. Easy choice!',
+    phaseChangedAt: 'TS',
+  };
+
+  it('goes straight to the result when nominations narrow to one', async () => {
+    mocks.getDocFromServer.mockResolvedValue(sessionSnap({ status: 'nominating' }));
+    mocks.getDocsFromServer.mockResolvedValue(
+      docsSnap([
+        { text: 'Tacos', normalizedKey: 'tacos', submittedBy: ['p1'] },
+        { text: 'Tacos', normalizedKey: 'tacos', submittedBy: ['p2'] },
+      ])
+    );
+    await narrowBallot('s1');
+    const option = { id: expect.any(String), name: 'Tacos', nominationCount: 2 };
+    expect(mocks.updateDoc).toHaveBeenCalledWith('session-ref', {
+      ...settled,
+      ballot: [option],
+      result: [{ ...option, score: 1 }],
+    });
+  });
+
+  it('goes straight to the result when the host confirms one', async () => {
+    mocks.getDocFromServer.mockResolvedValue(sessionSnap({ ballotConfirmPending: true }));
+    await confirmBallot('s1', [OPTION]);
+    expect(mocks.updateDoc).toHaveBeenCalledWith('session-ref', {
+      ...settled,
+      ballot: [OPTION],
+      result: [{ ...OPTION, score: 1 }],
+      ballotConfirmPending: false,
+    });
+  });
+});
+
 describe('narrowBallot malformed-nomination hardening', () => {
   it('filters poison nomination docs instead of crashing', async () => {
     mocks.getDocFromServer.mockResolvedValue(
@@ -162,6 +200,7 @@ describe('narrowBallot malformed-nomination hardening', () => {
     mocks.getDocsFromServer.mockResolvedValue(
       docsSnap([
         { text: 'Tacos', normalizedKey: 'tacos', submittedBy: ['p1'] },
+        { text: 'Ramen', normalizedKey: 'ramen', submittedBy: ['p2'] },
         { foo: 1 },
         { text: 'Pizza', normalizedKey: 'pizza', submittedBy: 'not-an-array' },
         { text: 'Sushi', normalizedKey: 'sushi', submittedBy: ['p2'], emoji: 7 },
@@ -171,7 +210,7 @@ describe('narrowBallot malformed-nomination hardening', () => {
     expect(mocks.updateDoc).toHaveBeenCalledTimes(1);
     const payload = mocks.updateDoc.mock.calls[0][1] as { ballot: { name: string }[]; status: string };
     expect(payload.status).toBe('voting');
-    expect(payload.ballot.map((o) => o.name)).toEqual(['Tacos']);
+    expect(payload.ballot.map((o) => o.name)).toEqual(['Ramen', 'Tacos']);
   });
 
   it('throws when the session is not in nominating status', async () => {

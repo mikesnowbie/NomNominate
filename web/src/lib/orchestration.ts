@@ -189,8 +189,27 @@ async function updateIfVoting(
   });
 }
 
+/** Result fields for a ballot with one option: nothing to compare, so it wins. */
+function singleOptionResult(option: BallotOption) {
+  const result: ResultOption[] = [{ ...option, score: 1.0 }];
+  return {
+    status: 'results',
+    result,
+    voterCount: 0,
+    notes: 'Only one option. Easy choice!',
+    phaseChangedAt: serverTimestamp(),
+  };
+}
+
+/** Session fields that settle the ballot: open voting, or skip it when only one option exists. */
+function settleBallot(ballot: BallotOption[]) {
+  return ballot.length === 1
+    ? { ballot, ...singleOptionResult(ballot[0]) }
+    : { ballot, status: 'voting', phaseChangedAt: serverTimestamp() };
+}
+
 /**
- * Close nominations: de-duplicate, and either open voting (ballot fits the
+ * Close nominations: de-duplicate, and either settle the ballot (it fits the
  * cap) or propose a top-N ballot for creator confirmation.
  */
 export async function narrowBallot(sessionId: string): Promise<void> {
@@ -213,11 +232,7 @@ export async function narrowBallot(sessionId: string): Promise<void> {
   const outcome = narrowCore(nominations, session.config?.ballotCap ?? 6);
 
   if (outcome.mode === 'auto') {
-    await updateDoc(sessionRef, {
-      ballot: outcome.ballot,
-      status: 'voting',
-      phaseChangedAt: serverTimestamp(),
-    });
+    await updateDoc(sessionRef, settleBallot(outcome.ballot));
   } else {
     await updateDoc(sessionRef, {
       proposedBallot: outcome.proposedBallot,
@@ -253,10 +268,8 @@ export async function confirmBallot(sessionId: string, ballot: BallotOption[]): 
   }
 
   await updateDoc(sessionRef, {
-    ballot,
+    ...settleBallot(ballot),
     ballotConfirmPending: false,
-    status: 'voting',
-    phaseChangedAt: serverTimestamp(),
   });
 }
 
@@ -291,16 +304,9 @@ export async function tabulateResults(sessionId: string): Promise<void> {
     return;
   }
 
-  // Single-option short-circuit — no AHP needed
+  // Sessions opened before one-option ballots skipped voting can still land here
   if (ballot.length === 1) {
-    const result: ResultOption[] = [{ ...ballot[0], score: 1.0 }];
-    await updateIfVoting(db, sessionRef, {
-      status: 'results',
-      result,
-      voterCount: 0,
-      notes: 'Only one option — easy choice!',
-      phaseChangedAt: serverTimestamp(),
-    });
+    await updateIfVoting(db, sessionRef, singleOptionResult(ballot[0]));
     return;
   }
 
