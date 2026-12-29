@@ -109,6 +109,8 @@ npx -w web playwright install chromium
 npm run test:e2e
 ```
 
+The [local testing guide](docs/local-testing.md) has a full session you can play through by hand, with the scores to expect.
+
 ## License
 
 [MIT](LICENSE)
