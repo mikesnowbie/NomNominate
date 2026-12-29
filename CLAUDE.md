@@ -6,6 +6,7 @@ Start with `README.md` for what works and what doesn't. Then read the doc that c
 
 - `docs/architecture.md`: how the pieces fit, who can do what, and how releases work
 - `docs/ahp-method.md`: the scoring spec that `web/src/lib/ahp.ts` must follow
+- `docs/local-testing.md`: how to test by hand on the emulators, with expected results
 - `docs/decisions.md`: why things are the way they are
 - `docs/plans/`: past plans, which record what was true at the time
 
