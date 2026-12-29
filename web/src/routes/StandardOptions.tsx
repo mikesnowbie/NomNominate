@@ -12,14 +12,18 @@ import { getClientDb } from '@/lib/firebase';
 import { useAuthContext } from '@/components/AuthProvider';
 import type { StandardOption } from '@/lib/types';
 
+const without = (names: string[], name: string) => names.filter((n) => n !== name);
+
 export default function StandardOptions() {
   const { user, loading } = useAuthContext();
   const navigate = useNavigate();
 
   const [options, setOptions] = useState<StandardOption[]>([]);
-  const [name, setName] = useState('');
-  const [emoji, setEmoji] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const [draft, setDraft] = useState({ name: '', emoji: '' });
+  // Names of restaurants whose last save or removal failed.
+  const [unsaved, setUnsaved] = useState<string[]>([]);
+  const [unremoved, setUnremoved] = useState<string[]>([]);
+  const canAdd = draft.name.trim() !== '';
 
   useEffect(() => {
     if (!loading && !user) navigate('/app', { replace: true });
@@ -40,27 +44,40 @@ export default function StandardOptions() {
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
-    if (!user || !name.trim()) return;
-    setSubmitting(true);
+    if (!user || !canAdd) return;
     const db = getClientDb();
     const userRef = doc(db, 'users', user.uid);
     const newOption: StandardOption = {
       id: crypto.randomUUID(),
-      name: name.trim(),
-      ...(emoji.trim() ? { emoji: emoji.trim() } : {}),
+      name: draft.name.trim(),
+      ...(draft.emoji.trim() ? { emoji: draft.emoji.trim() } : {}),
       addedAt: Timestamp.now(),
     };
-    await updateDoc(userRef, { standardOptions: arrayUnion(newOption) });
-    setName('');
-    setEmoji('');
-    setSubmitting(false);
+    // The list shows the new restaurant before it has saved, so empty the form
+    // now. Doing it after the save would erase the next one being typed.
+    setDraft({ name: '', emoji: '' });
+    setUnsaved((names) => without(names, newOption.name));
+    try {
+      await updateDoc(userRef, { standardOptions: arrayUnion(newOption) });
+    } catch (err) {
+      console.error('Failed to add restaurant', err);
+      setUnsaved((names) => [...without(names, newOption.name), newOption.name]);
+      // Put it back, unless the next one is already being typed.
+      setDraft((current) => (current.name || current.emoji ? current : draft));
+    }
   }
 
   async function handleDelete(option: StandardOption) {
     if (!user) return;
     const db = getClientDb();
     const userRef = doc(db, 'users', user.uid);
-    await updateDoc(userRef, { standardOptions: arrayRemove(option) });
+    setUnremoved((names) => without(names, option.name));
+    try {
+      await updateDoc(userRef, { standardOptions: arrayRemove(option) });
+    } catch (err) {
+      console.error('Failed to remove restaurant', err);
+      setUnremoved((names) => [...without(names, option.name), option.name]);
+    }
   }
 
   if (loading || !user) {
@@ -82,31 +99,43 @@ export default function StandardOptions() {
         <input
           type="text"
           placeholder="Restaurant name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
+          value={draft.name}
+          onChange={(e) => setDraft({ ...draft, name: e.target.value })}
           required
           className="flex-1 min-w-40 px-3 py-2 text-base rounded-lg border border-brand-border bg-white focus:outline-hidden focus:ring-2 focus:ring-brand-orange"
         />
         <input
           type="text"
           placeholder="Emoji"
-          value={emoji}
-          onChange={(e) => setEmoji(e.target.value)}
+          value={draft.emoji}
+          onChange={(e) => setDraft({ ...draft, emoji: e.target.value })}
           maxLength={4}
           className="w-24 px-3 py-2 text-base rounded-lg border border-brand-border bg-white focus:outline-hidden focus:ring-2 focus:ring-brand-orange"
         />
         <button
           type="submit"
-          disabled={submitting || !name.trim()}
+          disabled={!canAdd}
           className={`px-4 py-2 rounded-lg font-semibold text-white ${
-            submitting || !name.trim()
-              ? 'bg-gray-300 cursor-not-allowed'
-              : 'bg-brand-orange hover:bg-orange-600 cursor-pointer'
+            canAdd
+              ? 'bg-brand-orange hover:bg-orange-600 cursor-pointer'
+              : 'bg-gray-300 cursor-not-allowed'
           }`}
         >
           Add
         </button>
       </form>
+
+      {unsaved.length > 0 && (
+        <p className="text-red-600 mb-4 text-sm">
+          {`Couldn't save ${unsaved.join(', ')}. Please try again.`}
+        </p>
+      )}
+
+      {unremoved.length > 0 && (
+        <p className="text-red-600 mb-4 text-sm">
+          {`Couldn't remove ${unremoved.join(', ')}. Please try again.`}
+        </p>
+      )}
 
       {options.length === 0 ? (
         <p className="text-gray-400 text-sm">No restaurants yet. Add one above!</p>
