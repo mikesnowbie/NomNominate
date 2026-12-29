@@ -1,10 +1,13 @@
 import {
   createSession,
+  deleteDocument,
   expect,
   expectNominated,
   expectVoted,
+  holdWrites,
   join,
   seedDocument,
+  signInAsHost,
   submitNomination,
   submitVote,
   T,
@@ -129,13 +132,7 @@ test('nominations and votes are confirmed only once they are saved', async ({ ne
 
   /** Holds the guest's writes back while they submit, then lets them through. */
   const submitSlowly = async (button: string, confirmation: RegExp) => {
-    let release = () => {};
-    const held = new Promise<void>((resolve) => (release = resolve));
-    const writes = /Firestore\/Write\/channel/;
-    await guest.route(writes, async (route) => {
-      await held;
-      await route.continue();
-    });
+    const release = await holdWrites(guest);
     await guest.getByRole('button', { name: button }).click();
     await expect(guest.getByRole('button', { name: 'Submitting…' })).toBeVisible(T);
     // Long enough for the browser's local copy to reach the page.
@@ -143,7 +140,6 @@ test('nominations and votes are confirmed only once they are saved', async ({ ne
     await expect(guest.getByRole('heading', { name: confirmation })).toBeHidden();
     release();
     await expect(guest.getByRole('heading', { name: confirmation })).toBeVisible(T);
-    await guest.unroute(writes);
   };
 
   await guest.locator('#free-text-0').fill('Pizza');
@@ -151,4 +147,88 @@ test('nominations and votes are confirmed only once they are saved', async ({ ne
   await host.getByRole('button', { name: 'Start voting →' }).click();
   await expect(guest.getByRole('heading', { name: 'Cast your vote' })).toBeVisible(T);
   await submitSlowly('Submit my vote', /Your vote is in!/);
+});
+
+test('a slow save does not erase the next restaurant being typed', async ({ newPerson }) => {
+  const host = await newPerson();
+  await signInAsHost(host);
+  await host.goto('/app/standard-options');
+  const name = host.getByPlaceholder('Restaurant name');
+  const emoji = host.getByPlaceholder('Emoji');
+  await expect(name).toBeVisible(T);
+
+  const release = await holdWrites(host);
+  await name.fill('First');
+  await host.getByRole('button', { name: 'Add' }).click();
+  await expect(host.getByRole('listitem').filter({ hasText: 'First' })).toBeVisible(T);
+  await name.fill('Second');
+  await emoji.fill('🍕');
+
+  const saved = host.waitForResponse(/Firestore\/Write\/channel/);
+  release();
+  await saved;
+  // Long enough for the page to hear that the save finished.
+  await host.waitForTimeout(1000);
+  await expect(name).toHaveValue('Second');
+  await expect(emoji).toHaveValue('🍕');
+
+  await host.getByRole('button', { name: 'Add' }).click();
+  await expect(host.getByRole('listitem').filter({ hasText: '🍕 Second' })).toBeVisible(T);
+  await expect(name).toHaveValue('');
+});
+
+test('restaurants that fail to save or be removed are reported and not lost', async ({ newPerson }) => {
+  const host = await newPerson();
+  const sessionPath = await createSession(host);
+  const uid = await host.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key) ?? '{}').participantId as string,
+    `nomnominate_session_${sessionPath.split('/').pop()}`
+  );
+  await seedDocument(`users/${uid}`, {
+    standardOptions: {
+      arrayValue: {
+        values: [{ mapValue: { fields: { id: { stringValue: 's1' }, name: { stringValue: 'Diner' } } } }],
+      },
+    },
+  });
+  await host.goto('/app/standard-options');
+  const name = host.getByPlaceholder('Restaurant name');
+  const emoji = host.getByPlaceholder('Emoji');
+  const add = host.getByRole('button', { name: 'Add' });
+  const diner = host.getByRole('listitem').filter({ hasText: 'Diner' });
+  await expect(diner).toBeVisible(T);
+  // Without the host's record, every save to it fails.
+  await deleteDocument(`users/${uid}`);
+
+  await name.fill('First');
+  await emoji.fill('🌮');
+  await add.click();
+  await expect(host.getByText("Couldn't save First. Please try again.")).toBeVisible(T);
+  await expect(name).toHaveValue('First');
+  await expect(emoji).toHaveValue('🌮');
+  await expect(add).toBeEnabled();
+
+  // Two fail while a third is being typed: both are named, and the typing stays.
+  const release = await holdWrites(host);
+  await add.click();
+  await expect(host.getByText("Couldn't save")).toBeHidden();
+  await name.fill('Second');
+  await add.click();
+  await name.fill('Third');
+  release();
+  await expect(host.getByText("Couldn't save First, Second. Please try again.")).toBeVisible(T);
+  await expect(name).toHaveValue('Third');
+  await expect(emoji).toHaveValue('');
+
+  // Retrying one leaves the other's message up.
+  const releaseRetry = await holdWrites(host);
+  await name.fill('First');
+  await add.click();
+  await expect(host.getByText("Couldn't save Second. Please try again.")).toBeVisible(T);
+  releaseRetry();
+  await expect(host.getByText("Couldn't save Second, First. Please try again.")).toBeVisible(T);
+
+  await diner.getByRole('button', { name: 'Remove' }).click();
+  await expect(host.getByText("Couldn't remove Diner. Please try again.")).toBeVisible(T);
+  await expect(diner).toBeVisible();
 });

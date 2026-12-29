@@ -80,3 +80,23 @@ export async function seedDocument(path: string, fields: Record<string, unknown>
   );
   expect(response.ok).toBe(true);
 }
+
+/** Holds a page's Firestore writes back until the returned function is called. */
+export async function holdWrites(page: Page) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/Firestore\/Write\/channel/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  return release;
+}
+
+/** Deletes a document in the Firestore emulator, skipping the security rules. */
+export async function deleteDocument(path: string) {
+  const response = await fetch(
+    `http://127.0.0.1:8080/v1/projects/demo-nomnominate/databases/(default)/documents/${path}`,
+    { method: 'DELETE', headers: { Authorization: 'Bearer owner' } }
+  );
+  expect(response.ok).toBe(true);
+}

@@ -74,7 +74,7 @@ Phones can't join a local session. The app and the emulators only answer on your
 
 ### 4. Create the session and join
 
-1. As the host, open **Manage your restaurants** and add Taco Town and Pizza Palace. Wait for the name box to empty before typing the second one.
+1. As the host, open **Manage your restaurants** and add Taco Town and Pizza Palace.
 2. Go back and select **Start a NomNomination**, then **Create NomNomination**. Check that a link and QR code appear.
 3. Open the link as Ana and as Ben, and join with those nicknames.
 4. Check that both names appear on the host's screen without a refresh.
